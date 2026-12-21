@@ -110,7 +110,7 @@ def _create_user(login: str, last_name: str, first_name: str, *, admin: bool = F
 
 
 def _seed_dictionaries(path: Path) -> int:
-    """{"classification": ["…"], "source": ["…"], …}: keys are ``Kind`` values."""
+    """{"classification": ["…"], "resolution": ["…"], "result": ["…"]}: keys are ``Kind`` values."""
     try:
         raw = json.loads(path.read_text(encoding="utf-8-sig"))
         values = {Kind(kind): [str(name) for name in names] for kind, names in raw.items()}
