@@ -171,7 +171,7 @@ function Sidebar({ user, onLogout, onProfile }: { user: User; onLogout: () => vo
   return (
     <aside className={folded ? "side mini" : "side"}>
       <div className="side-head">
-        <NavLink to="/" className="brand" aria-label="dilovod, головна">
+        <NavLink to="/" className="brand" aria-label="dilovod, огляд">
           <span className="brand-mark">
             <Icon name="check" size={18} width={2.2} />
           </span>
@@ -185,9 +185,9 @@ function Sidebar({ user, onLogout, onProfile }: { user: User; onLogout: () => vo
         </button>
       </div>
       <nav className="nav" aria-label="Розділи">
-        <NavLink to="/" end title="Головна">
+        <NavLink to="/" end title="Огляд">
           <Icon name="overview" />
-          <span className="lbl">Головна</span>
+          <span className="lbl">Огляд</span>
         </NavLink>
         {user.role === "admin" && (
           <NavLink to="/admin" title="Адміністрування" className={({ isActive }) => (isActive || pathname.startsWith("/admin/") ? "active" : "")}>
@@ -196,9 +196,9 @@ function Sidebar({ user, onLogout, onProfile }: { user: User; onLogout: () => vo
             <Badge n={attention.failed_logins + attention.errors} label="невдалі входи й нові помилки" />
           </NavLink>
         )}
-        <NavLink to="/maket" title="Документи (макет)">
+        <NavLink to="/maket" title="Макет">
           <Icon name="list" />
-          <span className="lbl">Документи (макет)</span>
+          <span className="lbl">Макет</span>
         </NavLink>
         <button type="button" className="navbtn" title="Пропозиції" onClick={() => setProposing(true)}>
           <Icon name="bulb" />
