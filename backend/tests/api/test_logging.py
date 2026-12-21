@@ -82,4 +82,4 @@ def test_browser_errors_reach_the_log(app_and_logs: tuple[TestClient, Path]) -> 
 
 def test_version_needs_no_login(app_and_logs: tuple[TestClient, Path]) -> None:
     client, _ = app_and_logs
-    assert client.get("/api/version").json() == {"version": "0.1.0"}
+    assert client.get("/api/version").json() == {"version": "0.2.0"}
