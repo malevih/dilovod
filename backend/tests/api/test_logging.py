@@ -12,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 
+import dilovod
 from dilovod.api.app import create_app
 from dilovod.api.settings import Settings
 from dilovod.application.auth import Auth
@@ -82,4 +83,4 @@ def test_browser_errors_reach_the_log(app_and_logs: tuple[TestClient, Path]) -> 
 
 def test_version_needs_no_login(app_and_logs: tuple[TestClient, Path]) -> None:
     client, _ = app_and_logs
-    assert client.get("/api/version").json() == {"version": "0.2.0"}
+    assert client.get("/api/version").json() == {"version": dilovod.__version__}
