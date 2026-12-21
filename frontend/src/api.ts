@@ -39,7 +39,7 @@ export type Attention = {
 
 
 /** Довідники (ADR-0008): one list per kind; a switched off value stays for old documents. */
-export type DictionaryKind = "classification" | "source" | "doc_type" | "resolution" | "result";
+export type DictionaryKind = "classification" | "resolution" | "result";
 export type DictionaryItem = { id: number; kind: DictionaryKind; name: string; active: boolean };
 
 export type ProposalStatus = "new" | "accepted" | "done" | "rejected";

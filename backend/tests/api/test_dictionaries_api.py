@@ -42,27 +42,27 @@ def _add(client: TestClient, kind: str, name: str) -> int:
 
 def test_admin_adds_everyone_reads(people: dict[str, TestClient]) -> None:
     root, anna = people["root"], people["anna"]
-    _add(root, "doc_type", "  Рапорт  ")
+    _add(root, "resolution", "  До виконання  ")
     [item] = anna.get("/api/dictionaries").json()
-    assert (item["kind"], item["name"], item["active"]) == ("doc_type", "Рапорт", True)
-    refused = anna.post("/api/dictionaries", json={"kind": "doc_type", "name": "Лист"})
+    assert (item["kind"], item["name"], item["active"]) == ("resolution", "До виконання", True)
+    refused = anna.post("/api/dictionaries", json={"kind": "resolution", "name": "Доповісти"})
     assert refused.status_code == 403
 
 
 def test_the_same_name_in_another_case_is_taken(people: dict[str, TestClient]) -> None:
     root = people["root"]
-    _add(root, "doc_type", "Рапорт")
-    again = root.post("/api/dictionaries", json={"kind": "doc_type", "name": "рапорт"})
+    _add(root, "resolution", "Доповісти")
+    again = root.post("/api/dictionaries", json={"kind": "resolution", "name": "доповісти"})
     assert again.status_code == 400 and "вже є" in again.json()["detail"]
-    _add(root, "result", "Рапорт")  # another list: allowed
+    _add(root, "result", "Доповісти")  # another list: allowed
 
 
 def test_numbers_inside_names_sort_as_numbers(people: dict[str, TestClient]) -> None:
     root = people["root"]
-    for name in ("Відділ 11", "відділ 1", "Відділ 2"):
-        _add(root, "source", name)
+    for name in ("Пункт 11", "пункт 1", "Пункт 2"):
+        _add(root, "result", name)
     names = [i["name"] for i in root.get("/api/dictionaries").json()]
-    assert names == ["відділ 1", "Відділ 2", "Відділ 11"]
+    assert names == ["пункт 1", "Пункт 2", "Пункт 11"]
 
 
 def test_switched_off_values_stay_for_the_admin_only(people: dict[str, TestClient]) -> None:
@@ -96,6 +96,6 @@ def test_kinds_have_labels(people: dict[str, TestClient]) -> None:
 
 def test_seed_adds_only_what_is_missing(committing_sessions: sessionmaker[Session]) -> None:
     book = DictionaryBook(committing_sessions)
-    values = {Kind.DOC_TYPE: ["Рапорт", "Лист"], Kind.CLASSIFICATION: ["Без грифу"]}
+    values = {Kind.RESULT: ["Відпрацьовано", "Враховано"], Kind.CLASSIFICATION: ["Без грифу"]}
     assert book.seed(values, SYSTEM) == 3
-    assert book.seed({Kind.DOC_TYPE: ["рапорт", "Наказ"]}, SYSTEM) == 1
+    assert book.seed({Kind.RESULT: ["відпрацьовано", "Створено документ"]}, SYSTEM) == 1

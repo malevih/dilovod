@@ -59,8 +59,6 @@ def upgrade() -> None:
             "kind",
             sa.Enum(
                 "classification",
-                "source",
-                "doc_type",
                 "resolution",
                 "result",
                 name="kind",

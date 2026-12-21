@@ -16,8 +16,6 @@ MAX_NAME = 200
 
 class Kind(StrEnum):
     CLASSIFICATION = "classification"  # гриф
-    SOURCE = "source"  # звідки: підрозділ або зовнішній орган
-    DOC_TYPE = "doc_type"  # вид документа: рапорт, лист…
     RESOLUTION = "resolution"  # типова резолюція
     RESULT = "result"  # результат виконання
 
@@ -25,8 +23,6 @@ class Kind(StrEnum):
     def label(self) -> str:
         return {
             Kind.CLASSIFICATION: "Грифи",
-            Kind.SOURCE: "Звідки надходять",
-            Kind.DOC_TYPE: "Види документів",
             Kind.RESOLUTION: "Типові резолюції",
             Kind.RESULT: "Результати виконання",
         }[self]
