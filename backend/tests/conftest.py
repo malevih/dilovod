@@ -97,5 +97,8 @@ def committing_sessions(engine: Engine) -> Iterator[sessionmaker[Session]]:
     """Sessions that really commit (scenarios open their own transactions); tables emptied after."""
     yield sessionmaker(engine, expire_on_commit=False)
     with engine.begin() as connection:
-        tables = "audit_log, sessions, session_history, users, error_events, admin_marks, proposals"
+        tables = (
+            "audit_log, sessions, session_history, users, error_events, admin_marks, proposals, "
+            "dictionary_items"
+        )
         connection.execute(text(f"TRUNCATE {tables} CASCADE"))

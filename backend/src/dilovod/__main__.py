@@ -4,6 +4,7 @@
         or reads one line from stdin when it is not a terminal)
     uv run --env-file ../.env python -m dilovod audit-export [--days N] > audit.csv
     python -m dilovod reset-password LOGIN   (new password from stdin or asked; unblocks)
+    python -m dilovod seed-dictionaries FILE.json   (starting довідники; adds what is missing)
 
 Exit code: 0 done, 2 wrong usage.
 """
@@ -13,14 +14,18 @@ from __future__ import annotations
 import argparse
 import csv
 import getpass
+import json
 import sys
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from sqlalchemy.orm import Session, sessionmaker
 
 from dilovod.application.auth import Auth
+from dilovod.application.dictionaries import DictionaryBook
 from dilovod.application.users import Users
 from dilovod.domain.audit import SYSTEM, Actor, Role
+from dilovod.domain.dictionaries import Kind
 from dilovod.domain.errors import InputError
 from dilovod.domain.users import check_name
 from dilovod.infrastructure.db.accounts import Accounts
@@ -41,12 +46,16 @@ def main(argv: list[str]) -> int:
     audit.add_argument("--days", type=int, default=None, help="only the last N days")
     reset = commands.add_parser("reset-password", help="new password for a user (emergency)")
     reset.add_argument("login")
+    seed = commands.add_parser("seed-dictionaries", help="add the starting довідники from JSON")
+    seed.add_argument("file", type=Path)
     args = parser.parse_args(argv)
 
     if args.command == "create-user":
         return _create_user(args.login, args.last_name, args.first_name, admin=args.admin)
     if args.command == "reset-password":
         return _reset_password(args.login)
+    if args.command == "seed-dictionaries":
+        return _seed_dictionaries(args.file)
     return _audit_export(args.days)
 
 
@@ -97,6 +106,19 @@ def _create_user(login: str, last_name: str, first_name: str, *, admin: bool = F
         print(exc, file=sys.stderr)
         return 2
     print(f"Створено користувача «{user.login}» ({user.role.label}).")
+    return 0
+
+
+def _seed_dictionaries(path: Path) -> int:
+    """{"classification": ["…"], "source": ["…"], …}: keys are ``Kind`` values."""
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8-sig"))
+        values = {Kind(kind): [str(name) for name in names] for kind, names in raw.items()}
+        added = DictionaryBook(_sessions()).seed(values, PANEL)
+    except (OSError, ValueError, AttributeError, TypeError, InputError) as exc:
+        print(f"{path}: {exc}", file=sys.stderr)
+        return 2
+    print(f"Додано значень: {added}.")
     return 0
 
 

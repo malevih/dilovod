@@ -11,6 +11,7 @@ from enum import StrEnum
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     Enum,
     ForeignKey,
     Index,
@@ -19,11 +20,13 @@ from sqlalchemy import (
     String,
     Text,
     func,
+    true,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy.types import DateTime
 
 from dilovod.domain.audit import AuditAction, Role
+from dilovod.domain.dictionaries import Kind
 from dilovod.domain.error_events import ErrorKind
 from dilovod.domain.proposals import ProposalStatus
 
@@ -168,3 +171,24 @@ class MarkRow(Base):
 
     name: Mapped[str] = mapped_column(String(32), primary_key=True)
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class DictionaryItemRow(Base):
+    """One value of a довідник (ADR-0008). Sorted with the ``uk_numeric`` collation (ADR-0004)."""
+
+    __tablename__ = "dictionary_items"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[Kind] = mapped_column(_enum(Kind, "kind", length=16))
+    name: Mapped[str] = mapped_column(String(200, collation="uk_numeric"))
+    active: Mapped[bool] = mapped_column(Boolean, server_default=true())
+    created_at: Mapped[datetime] = _now()
+
+
+# «Рапорт» and «рапорт» are one value of one list
+Index(
+    "uq_dictionary_items_kind_name",
+    DictionaryItemRow.kind,
+    func.lower(DictionaryItemRow.name),
+    unique=True,
+)

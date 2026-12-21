@@ -11,6 +11,7 @@ import { ProposalDialog } from "./components/ProposalDialog";
 import { ProfileDialog } from "./components/UserDialogs";
 import { Toast } from "./components/ui";
 import AuditPage from "./pages/AuditPage";
+import DictionariesPage from "./pages/DictionariesPage";
 import ErrorsPage from "./pages/ErrorsPage";
 import HomePage from "./pages/HomePage";
 import HelpPage from "./pages/HelpPage";
@@ -87,6 +88,7 @@ export default function App() {
           {/* 1.7.0: «Адміністрування» — the admin's pages as tabs; the old addresses lead there */}
           <Route path="/admin" element={<Navigate to="/admin/korystuvachi" replace />} />
           <Route path="/admin/korystuvachi" element={user.role === "admin" ? <UsersPage me={user} /> : <Navigate to="/" replace />} />
+          <Route path="/admin/dovidnyky" element={user.role === "admin" ? <DictionariesPage /> : <Navigate to="/" replace />} />
           <Route path="/admin/audit" element={user.role === "admin" ? <AuditPage /> : <Navigate to="/" replace />} />
           <Route path="/admin/pomylky" element={user.role === "admin" ? <ErrorsPage /> : <Navigate to="/" replace />} />
           <Route path="/admin/propozytsii" element={user.role === "admin" ? <ProposalsPage /> : <Navigate to="/" replace />} />

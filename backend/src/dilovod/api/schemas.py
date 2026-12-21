@@ -50,6 +50,8 @@ ACTION_LABELS = {
     AuditAction.PROPOSAL_SENT: "Надіслав пропозицію",
     AuditAction.PROPOSAL_CHANGED: "Змінив стан пропозиції",
     AuditAction.PROFILE_CHANGED: "Змінив свій профіль",
+    AuditAction.DICTIONARY_ADDED: "Додав значення довідника",
+    AuditAction.DICTIONARY_CHANGED: "Змінив значення довідника",
     AuditAction.ERRORS_SEEN: "Переглянув помилки програми",
     AuditAction.FAILED_LOGINS_SEEN: "Переглянув невдалі входи",
 }

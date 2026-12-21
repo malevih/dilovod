@@ -38,6 +38,8 @@ class AuditAction(StrEnum):
     PROPOSAL_SENT = "proposal_sent"  # «Пропозиції» (1.7.0)
     PROPOSAL_CHANGED = "proposal_changed"  # an admin set its стан
     PROFILE_CHANGED = "profile_changed"  # a person changed his own name or rank («Мій профіль»)
+    DICTIONARY_ADDED = "dictionary_added"  # a value added to a довідник
+    DICTIONARY_CHANGED = "dictionary_changed"  # renamed, switched off or on
 
 
 @dataclass(frozen=True, slots=True)

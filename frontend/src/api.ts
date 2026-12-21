@@ -38,6 +38,10 @@ export type Attention = {
 
 
 
+/** Довідники (ADR-0008): one list per kind; a switched off value stays for old documents. */
+export type DictionaryKind = "classification" | "source" | "doc_type" | "resolution" | "result";
+export type DictionaryItem = { id: number; kind: DictionaryKind; name: string; active: boolean };
+
 export type ProposalStatus = "new" | "accepted" | "done" | "rejected";
 export type Proposal = { id: number; text: string; author: string; created_at: string; status: ProposalStatus; status_label: string };
 
@@ -169,6 +173,14 @@ export const api = {
     request<Profile>("/api/profile", { ...json({ last_name, first_name, rank }), method: "PATCH" }),
   changeOwnPassword: (current: string, password: string) =>
     request<{ closed: number }>("/api/profile/password", json({ current, password })),
+
+  dictionaryKinds: () => request<{ kind: DictionaryKind; label: string }[]>("/api/dictionaries/kinds"),
+  /** ``all``: switched off values too (the admin's page) */
+  dictionaries: (all = false) => request<DictionaryItem[]>(`/api/dictionaries${all ? "?all=true" : ""}`),
+  addDictionaryItem: (kind: DictionaryKind, name: string) =>
+    request<DictionaryItem>("/api/dictionaries", json({ kind, name })),
+  changeDictionaryItem: (id: number, change: { name?: string; active?: boolean }) =>
+    request<DictionaryItem>(`/api/dictionaries/${id}`, { ...json(change), method: "PATCH" }),
 
   users: () => request<UserRow[]>("/api/users"),
   createUser: (login: string, password: string, role: Role, last_name: string, first_name: string, rank: string) =>
