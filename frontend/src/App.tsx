@@ -14,6 +14,7 @@ import AuditPage from "./pages/AuditPage";
 import DictionariesPage from "./pages/DictionariesPage";
 import ErrorsPage from "./pages/ErrorsPage";
 import HomePage from "./pages/HomePage";
+import MockupPage from "./pages/MockupPage";
 import HelpPage from "./pages/HelpPage";
 import LoginPage from "./pages/LoginPage";
 import ProposalsPage from "./pages/ProposalsPage";
@@ -84,6 +85,7 @@ export default function App() {
         <ErrorBoundary resetKey={location.pathname}>
         <Routes>
           <Route path="/" element={<HomePage user={user} />} />
+          <Route path="/maket" element={<MockupPage />} />
           <Route path="/seansy" element={<SessionsPage me={user} />} />
           {/* 1.7.0: «Адміністрування» — the admin's pages as tabs; the old addresses lead there */}
           <Route path="/admin" element={<Navigate to="/admin/korystuvachi" replace />} />
@@ -194,6 +196,10 @@ function Sidebar({ user, onLogout, onProfile }: { user: User; onLogout: () => vo
             <Badge n={attention.failed_logins + attention.errors} label="невдалі входи й нові помилки" />
           </NavLink>
         )}
+        <NavLink to="/maket" title="Документи (макет)">
+          <Icon name="list" />
+          <span className="lbl">Документи (макет)</span>
+        </NavLink>
         <button type="button" className="navbtn" title="Пропозиції" onClick={() => setProposing(true)}>
           <Icon name="bulb" />
           <span className="lbl">Пропозиції</span>
