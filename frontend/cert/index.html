@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Сертифікат dilovod</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%232F5BEA%27/%3E%3C/svg%3E">
+<style>
+body{margin:0;background:#F4F6FA;font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;color:#172033}
+.wrap{max-width:640px;margin:0 auto;padding:48px 16px}
+.brand{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:600}
+.mark{width:36px;height:36px;border-radius:10px;background:#2F5BEA;display:inline-flex;align-items:center;justify-content:center}
+.card{margin-top:24px;background:#fff;border:1px solid #E4E8EF;border-radius:16px;padding:28px}
+h1{margin:0;font-size:24px}
+h2{margin:0;font-size:20px}
+p{line-height:1.55}
+ol{list-style:none;margin:20px 0 0;padding:0;display:flex;flex-direction:column;gap:18px}
+li{display:flex;gap:14px;align-items:flex-start;line-height:1.55}
+.n{flex:0 0 28px;height:28px;border-radius:50%;background:#E6EDFF;color:#2F5BEA;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+.btn{display:inline-flex;align-items:center;gap:8px;margin-top:10px;height:42px;padding:0 18px;border-radius:8px;background:#2F5BEA;color:#fff;font-weight:600;text-decoration:none}
+.btn:hover{background:#2449C7}
+code{font-family:Consolas,ui-monospace,monospace;background:#F4F6FA;padding:2px 6px;border-radius:6px}
+.muted{color:#5B6577;font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand"><span class="mark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></span>dilovod</div>
+  <div class="card">
+    <h1>Підготуйте цей комп'ютер</h1>
+    <p>Один раз на кожному комп'ютері. Після цього браузер відкриватиме dilovod без попереджень про небезпечне з'єднання.</p>
+    <ol>
+      <li><span class="n">1</span><div>Натисніть кнопку. Завантажиться файл <code>vstanovyty-sertyfikat.cmd</code>.<br>
+        <a class="btn" href="/cert/vstanovyty-sertyfikat.cmd" download>Завантажити</a></div></li>
+      <li><span class="n">2</span><div>Відкрийте завантажений файл. Windows спитає «Встановити цей сертифікат?» — натисніть <b>«Так»</b>. Права адміністратора не потрібні. На робочому столі з'явиться ярлик <b>dilovod</b>.</div></li>
+      <li><span class="n">3</span><div>Закрийте браузер повністю і відкрийте dilovod ярликом на робочому столі або за адресою <a href="{{env "PUBLIC_URL"}}">{{env "PUBLIC_URL"}}</a></div></li>
+    </ol>
+  </div>
+  <div class="card">
+    <h2>Не спрацювало?</h2>
+    <p>Буває на старій Windows. Встановіть сертифікат вручну:</p>
+    <ol>
+      <li><span class="n">1</span><div><a class="btn" href="/cert/dilovod-root.crt" download>Завантажити сертифікат</a></div></li>
+      <li><span class="n">2</span><div>Відкрийте файл → <b>«Установити сертифікат»</b> → <b>«Поточний користувач»</b> → «Далі».</div></li>
+      <li><span class="n">3</span><div>Оберіть <b>«Помістити всі сертифікати в таке сховище»</b> → «Огляд» → <b>«Довірені кореневі центри сертифікації»</b> → «Далі» → «Готово» → «Так».<br><span class="muted">Саме це сховище. Якщо залишити «автоматично», браузер сертифіката не побачить.</span></div></li>
+      <li><span class="n">4</span><div>Закрийте браузер повністю і відкрийте dilovod знову.</div></li>
+    </ol>
+    <p class="muted" style="margin-top:20px">dilovod все одно не відкривається або сторінка порожня — браузер застарий. Встановіть Vivaldi (інсталятор — в адміністратора dilovod).</p>
+    <p class="muted">Ця сторінка відкривається без HTTPS навмисно: до встановлення сертифіката захищене з'єднання ще не працює.</p>
+  </div>
+</div>
+</body>
+</html>

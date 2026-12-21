@@ -1,0 +1,163 @@
+# Runs on every Pull Request (not one that changes only documents) and, by hand, on main.
+# Not after a merge: the PR already checked that very code (11.11: 2,000 free minutes a month
+# ran out — every merge cost a second full run). Run it on main now and then from the Actions
+# tab («Run workflow»), e.g. after several merged PRs. Locally: scripts/check.sh.
+name: CI
+
+on:
+  pull_request:
+    paths-ignore: ["**/*.md", "docs/adr/**"]
+  workflow_dispatch:
+
+# A new push to the same PR cancels the run still going for the old one.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Least privilege: the workflow can only read the repository.
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (lint, types, tests, audit)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    # A real PostgreSQL for the repository tests (same major version as production).
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: dilovod
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: dilovod_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dilovod -d dilovod_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://dilovod:ci-only-password@localhost:5432/dilovod_test
+      PGPASSWORD: ci-only-password
+    steps:
+      # Third-party actions are pinned to commit SHAs: a tag can be moved, a SHA cannot.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884  # v10.3.0
+
+      # --locked fails if uv.lock is out of date with pyproject.toml.
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Lint (ruff)
+        run: uv run ruff check .
+
+      - name: Format check (ruff)
+        run: uv run ruff format --check .
+
+      - name: Type check (mypy)
+        run: uv run mypy src tests
+
+      - name: Tests (pytest)
+        # -n auto: one worker per CPU, each with its own *_test database (tests/conftest.py).
+        run: uv run pytest -n auto --cov=dilovod --cov-report=term-missing
+
+      - name: Dependency audit (pip-audit)
+        run: |
+          uv export --frozen --format requirements-txt --no-emit-project -o requirements-audit.txt
+          uv run pip-audit -r requirements-audit.txt --require-hashes --disable-pip
+
+  frontend:
+    name: Frontend (lint, types, build, audit)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      # npm ci installs exactly package-lock.json and fails if it is out of date.
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build  # tsc -b type-checks first
+      - run: npm audit --omit=dev --audit-level=high
+
+  version:
+    name: Version is bumped (a PR to production)
+    # known-pitfalls: #57 went to production as 1.4.0 again — same images, nothing to roll back
+    # to. A PR that changes what goes to the server (backend, frontend, deploy) must raise
+    # backend/pyproject.toml above main's (relay/ too: the .exe goes to the server, 1.6.3).
+    # Tests, docs and CI alone need no new version.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Compare with the base branch
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          version() { sed -n 's/^version = "\(.*\)"/\1/p' | head -1; }
+          base=$(git show "$BASE:backend/pyproject.toml" | version)
+          head=$(version < backend/pyproject.toml)
+          shipped=$(git diff --name-only "$BASE"...HEAD | grep -E '^(backend|frontend|deploy|relay)/' \
+            | grep -vE '^(backend/tests|deploy/tests)/|\.md$' || true)
+          if [[ -z "$shipped" ]]; then
+            echo "nothing that goes to the server changed: no new version needed"; exit 0
+          fi
+          newest=$(printf '%s\n%s\n' "$base" "$head" | sort -V | tail -1)
+          if [[ "$head" == "$base" || "$newest" != "$head" ]]; then
+            echo "::error file=backend/pyproject.toml,title=Version not bumped::main is $base, this PR has $head. It changes:%0A$(echo "$shipped" | head -15 | sed 's/$/%0A/' | tr -d '\n')Raise the version in backend/pyproject.toml and run uv lock."
+            exit 1
+          fi
+          echo "version $base -> $head"
+
+  relay:
+    # dilovod-relay.exe (1.6.3, ADR-0035): the real address of a visitor on Windows.
+    name: Relay (Go — format, vet, tests, Windows build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: relay
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
+        with:
+          go-version-file: relay/go.mod
+          cache: false  # no dependencies: nothing to cache
+      - name: Format (gofmt)
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - run: go vet ./...
+      - name: Tests (race detector)
+        run: go test -race -count=1 ./...
+      - name: Builds for Windows without a console window
+        run: GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o dilovod-relay.exe .
+
+  secrets:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    # gitleaks-action lists the commits of a Pull Request through the GitHub API,
+    # which needs read access to pull requests (only for this job).
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      # Full history: a secret removed in a later commit is still leaked.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e  # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Server scripts (panel) and Docker images + browser tests come back with stage 7 of PLAN.md.

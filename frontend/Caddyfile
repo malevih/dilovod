@@ -1,0 +1,110 @@
+# The server's addresses on the closed network, comma-separated (SITE_ADDRESS in .env):
+# its name and every IP, so colleagues can type either; one certificate each, one root.
+# No internet, so Caddy is its own certificate authority (tls internal); every
+# computer that opens dilovod trusts its root certificate once (deploy/README.md).
+{
+	admin off
+	# our own http -> https redirect below keeps the port (8443) and the typed address
+	auto_https disable_redirects
+	# Browsers send no server name (SNI) for an IP address, and inside Docker the
+	# connection arrives on the container's own IP, so Caddy would find no certificate.
+	# DEFAULT_SNI (the main IP from .env) picks the certificate for such connections.
+	default_sni {$DEFAULT_SNI:localhost}
+
+	servers {
+		# The real address of a visitor (1.6.3, ADR-0035). Docker Desktop hides it, so
+		# dilovod-relay.exe on Windows takes the public ports and sends a PROXY header
+		# first. Docker publishes Caddy on 127.0.0.1 only, so every connection that reaches
+		# it comes from the Docker network: the header is used from those addresses only.
+		# A connection without one (a test, no relay) works as before, its address is «—».
+		listener_wrappers {
+			proxy_protocol {
+				timeout 5s
+				allow 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 127.0.0.0/8
+			}
+			tls
+		}
+		# No HTTP/3: it is UDP and the relay passes TCP only; browsers that tried it would
+		# go around the relay. In a closed network HTTP/2 is as fast.
+		protocols h1 h2
+	}
+}
+
+{$SITE_ADDRESS:localhost} {
+	tls internal
+
+	# Live updates (ADR-0032): a stream that never ends, so no compression (it would buffer)
+	# and every event flushed at once. HTTPS here is HTTP/2: one stream per tab does not use
+	# up the browser's six HTTP/1.1 connections.
+	@compress not path /api/events
+	encode @compress zstd gzip
+	request_body {
+		max_size 300MB
+	}
+
+	header {
+		# No Strict-Transport-Security: HSTS covers every port of the host, so after one
+		# visit browsers would force https on http://SERVER:8080/cert and break it.
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'"
+		-Server
+	}
+
+	handle /api/events {
+		reverse_proxy api:8000 {
+			flush_interval -1
+		}
+	}
+
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# Plain http only sends people to https, on the address they typed (name or IP).
+# HTTPS_SUFFIX is ":8443" when the server's 443 is taken, empty otherwise.
+http:// {
+	redir https://{host}{$HTTPS_SUFFIX}{uri} permanent
+}
+
+# The certificate page, plain http on purpose: before the root certificate is trusted
+# https would only show a warning. http://SERVER:8080/cert (CERT_PORT in .env).
+http://:8080 {
+	handle /cert/dilovod-root.crt {
+		root * /data/caddy/pki/authorities/local
+		rewrite * /root.crt
+		header Content-Disposition "attachment; filename=dilovod-root.crt"
+		file_server
+	}
+	handle /cert/vstanovyty-sertyfikat.cmd {
+		root * /srv-cert
+		rewrite * /install.txt
+		templates
+		header >Content-Type application/octet-stream
+		header Content-Disposition "attachment; filename=vstanovyty-sertyfikat.cmd"
+		file_server
+	}
+	# the icon for the desktop shortcut the install script makes (06.11)
+	handle /cert/dilovod.ico {
+		root * /srv
+		rewrite * /favicon.ico
+		file_server
+	}
+	handle /cert* {
+		root * /srv-cert
+		rewrite * /index.html
+		templates
+		file_server
+	}
+	handle {
+		redir * /cert
+	}
+}

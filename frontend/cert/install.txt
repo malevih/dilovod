@@ -1,0 +1,42 @@
+@echo off
+chcp 65001 >nul
+echo dilovod: встановлюємо сертифікат для цього користувача Windows...
+echo.
+call :get "http://{{.Req.Host}}/cert/dilovod-root.crt" "%TEMP%\dilovod-root.crt" || goto fail
+certutil -user -addstore Root "%TEMP%\dilovod-root.crt" >nul || goto fail
+del "%TEMP%\dilovod-root.crt" >nul 2>&1
+echo Сертифікат встановлено.
+echo.
+echo Створюємо ярлик dilovod на робочому столі...
+set "DILOVOD_DIR=%LOCALAPPDATA%\dilovod"
+if not exist "%DILOVOD_DIR%" mkdir "%DILOVOD_DIR%"
+call :get "http://{{.Req.Host}}/cert/dilovod.ico" "%DILOVOD_DIR%\dilovod.ico" || goto noshortcut
+rem A .lnk, not a .url: a .url keeps the icon path in the ANSI code page and loses it for a
+rem Cyrillic user name. The desktop folder comes from Windows (it may live in OneDrive).
+powershell -NoProfile -Command "$ErrorActionPreference='Stop'; $desktop=[Environment]::GetFolderPath('Desktop'); $s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $desktop 'dilovod.lnk')); $s.TargetPath=(Join-Path $env:WINDIR 'explorer.exe'); $s.Arguments='{{env "PUBLIC_URL"}}'; $s.IconLocation=(Join-Path $env:LOCALAPPDATA 'dilovod\dilovod.ico')+',0'; $s.Save()" || goto noshortcut
+echo Ярлик dilovod є на робочому столі.
+goto done
+:noshortcut
+echo Ярлик створити не вдалося. Відкривайте dilovod за адресою {{env "PUBLIC_URL"}}
+:done
+echo.
+echo Готово. Закрийте браузер повністю і відкрийте dilovod ярликом або за адресою {{env "PUBLIC_URL"}}
+echo.
+pause
+exit /b 0
+:fail
+echo.
+echo Не вдалося встановити сертифікат. Можливо, ви натиснули «Ні» або сервер недоступний.
+echo Встановіть сертифікат вручну: інструкція «Не спрацювало?» на сторінці http://{{.Req.Host}}/cert
+pause
+exit /b 1
+:get
+rem curl.exe ships with Windows 10 1803+; an older Windows downloads with PowerShell (1.8.1, 18.11).
+rem Not certutil -urlcache: antivirus treats that as a malware download.
+where curl.exe >nul 2>&1
+if not errorlevel 1 (
+  curl.exe -fsS -o %2 %1
+  exit /b
+)
+powershell -NoProfile -Command "(New-Object Net.WebClient).DownloadFile('%~1', '%~2')"
+exit /b

@@ -1,0 +1,170 @@
+"""Tables. The domain does not import this module: the repository maps rows to domain objects.
+
+Enums are stored as their string values (VARCHAR + CHECK), so a new value needs a
+migration but no PostgreSQL enum type to alter.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from enum import StrEnum
+
+from sqlalchemy import (
+    BigInteger,
+    Enum,
+    ForeignKey,
+    Index,
+    Integer,
+    MetaData,
+    String,
+    Text,
+    func,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.types import DateTime
+
+from dilovod.domain.audit import AuditAction, Role
+from dilovod.domain.error_events import ErrorKind
+from dilovod.domain.proposals import ProposalStatus
+
+# Stable constraint names, so migrations can drop and rename them.
+NAMING = {
+    "ix": "ix_%(column_0_label)s",
+    "uq": "uq_%(table_name)s_%(column_0_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+    "pk": "pk_%(table_name)s",
+}
+
+
+class Base(DeclarativeBase):
+    metadata = MetaData(naming_convention=NAMING)
+
+
+def _enum(kind: type[StrEnum], name: str, length: int = 16) -> Enum:
+    return Enum(
+        kind,
+        name=name,
+        native_enum=False,
+        create_constraint=True,
+        values_callable=lambda members: [m.value for m in members],
+        length=length,
+    )
+
+
+def _now() -> Mapped[datetime]:
+    return mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class UserRow(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    login: Mapped[str] = mapped_column(String(64), unique=True)
+    password_hash: Mapped[str] = mapped_column(String(255))
+    role: Mapped[Role] = mapped_column(_enum(Role, "role"), server_default=Role.USER.value)
+    last_name: Mapped[str] = mapped_column(String(64), server_default="")  # 1.3.0
+    first_name: Mapped[str] = mapped_column(String(64), server_default="")
+    rank: Mapped[str | None] = mapped_column(String(32))  # 1.8: «капітан»; None: не вказано
+    created_at: Mapped[datetime] = _now()
+    blocked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # None: active
+
+
+class SessionRow(Base):
+    """A login session: the browser keeps the token, the database only its hash."""
+
+    __tablename__ = "sessions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = _now()
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_seen_at: Mapped[datetime] = _now()  # idle sessions end (1.2.1)
+    ip: Mapped[str | None] = mapped_column(String(45))
+    user_agent: Mapped[str] = mapped_column(String(300), server_default="")  # 1.6.2
+    # 1.6.4: a request came from another address than the sign-in (ADR-0036)
+    ip_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    other_ip: Mapped[str | None] = mapped_column(String(45))  # the last such address; None = «—»
+
+
+class SessionHistoryRow(Base):
+    """1.7.0: a session that ended (signed out, closed, expired) — for «Статистика» only.
+
+    The ``sessions`` table holds only sessions that may still work; a row moves here when
+    it is deleted, so how long people stay and who was active when is not lost.
+    """
+
+    __tablename__ = "session_history"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[datetime] = _now()
+
+
+class ProposalRow(Base):
+    """«Пропозиції» (1.7.0): what a person wants changed in the program."""
+
+    __tablename__ = "proposals"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    author_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = _now()
+    status: Mapped[ProposalStatus] = mapped_column(
+        _enum(ProposalStatus, "proposal_status"), server_default=ProposalStatus.NEW.value
+    )
+    status_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    author: Mapped[UserRow | None] = relationship()
+
+
+class AuditRow(Base):
+    """Append-only: the application never updates or deletes these rows."""
+
+    __tablename__ = "audit_log"
+    __table_args__ = (Index("ix_audit_log_login_at", "login", "at"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    login: Mapped[str] = mapped_column(String(64))
+    ip: Mapped[str | None] = mapped_column(String(45))
+    user_agent: Mapped[str] = mapped_column(String(300), default="")
+    action: Mapped[AuditAction] = mapped_column(_enum(AuditAction, "action", length=32))
+    object: Mapped[str] = mapped_column(String(64), default="")
+    details: Mapped[str] = mapped_column(Text, default="")
+
+
+class ErrorEventRow(Base):
+    """The error journal: one row per distinct error, with how often it happened."""
+
+    __tablename__ = "error_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(40), unique=True)
+    kind: Mapped[ErrorKind] = mapped_column(_enum(ErrorKind, "kind"))
+    message: Mapped[str] = mapped_column(Text)
+    detail: Mapped[str] = mapped_column(Text, default="")
+    path: Mapped[str] = mapped_column(String(300), default="")
+    login: Mapped[str] = mapped_column(String(64), default="")
+    request_id: Mapped[str] = mapped_column(String(16), default="")
+    first_at: Mapped[datetime] = _now()
+    last_at: Mapped[datetime] = _now()
+    count: Mapped[int] = mapped_column(Integer, default=1)
+    seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class MarkRow(Base):
+    """When an admin last looked at something («Переглянуто»), by name."""
+
+    __tablename__ = "admin_marks"
+
+    name: Mapped[str] = mapped_column(String(32), primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

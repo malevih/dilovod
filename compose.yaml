@@ -1,0 +1,31 @@
+# Development services. Start: docker compose up -d   Stop: docker compose down
+# Values come from .env (copy .env.example to .env first).
+#
+# The server does not pull: the release carries the exact postgres image as a file
+# (scripts/build-release.sh, docker save), so it runs what was tested.
+
+# Own project name: without it Docker names the project after the folder, and a clone in a
+# folder called «dilovod» shares the server's containers and database volume
+# (dilovod-db-1, dilovod_db-data) — the release then fails with a wrong password.
+name: dilovod-dev
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+    # Bound to localhost only: the dev database is not reachable from the network.
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  db-data:

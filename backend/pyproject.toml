@@ -1,0 +1,75 @@
+[project]
+name = "dilovod"
+version = "0.1.0"
+description = "Облік вхідних і підготовлених документів: розпис, строки, виконання, справи"
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+# Runtime dependencies are added module by module, only when code needs them.
+dependencies = [
+    "alembic>=1.14",
+    "fastapi>=0.115",
+    "psycopg[binary]>=3.2",
+    "pwdlib[argon2]>=0.2",
+    "python-multipart>=0.0.18",
+    "sqlalchemy>=2.0",
+    "uvicorn>=0.32",
+]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.16.0",
+    "mypy>=2.4.0",
+    "pip-audit>=2.10.1",
+    "pre-commit>=4.7.0",
+    "pytest>=9.1.1",
+    "pytest-cov>=7.1.0",
+    "pytest-xdist>=3.8.0",
+    "ruff>=0.17.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+# ---------------------------------------------------------------------------
+# ruff: linter + formatter (replaces flake8, black, isort)
+# ---------------------------------------------------------------------------
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes: unused imports, undefined names
+    "I",        # isort: import order
+    "B",        # bugbear: likely bugs
+    "UP",       # pyupgrade: modern syntax
+    "S",        # bandit: security issues
+    "SIM",      # simplifications
+    "RUF",      # ruff-specific rules
+]
+
+# Ukrainian text is everywhere in this domain: Cyrillic letters that look like
+# Latin ones are expected, and so are the en dash and apostrophes used in the documents.
+# Invisible characters (NBSP etc.) are still reported.
+allowed-confusables = ["×", "г", "–", "’", "ʼ", "З", "І", "У", "А", "В", "Е", "К", "М", "Н", "О", "Р", "С", "Т", "Х", "а", "б", "е", "о", "р", "с", "у", "х", "і"]
+
+[tool.ruff.lint.per-file-ignores]
+# assert is the whole point of a test
+"tests/**" = ["S101"]
+
+# ---------------------------------------------------------------------------
+# mypy: static type checking
+# ---------------------------------------------------------------------------
+[tool.mypy]
+python_version = "3.13"
+strict = true
+mypy_path = "src"
+
+# ---------------------------------------------------------------------------
+# pytest
+# ---------------------------------------------------------------------------
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"

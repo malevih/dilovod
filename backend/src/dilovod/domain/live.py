@@ -1,0 +1,85 @@
+"""Live updates (ADR-0032): what a change tells the open screens, and who may hear it.
+
+A change goes to the audit log; in the same transaction a small JSON is sent with
+``pg_notify``. It is a hint, not data: the screen asks the API again, so the usual
+permission checks still decide what the person sees.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from typing import Any
+
+from dilovod.domain.audit import AuditAction, AuditEvent
+
+CHANNEL = "dilovod_events"
+ERROR_LOGGED = "error_logged"  # a new line in «Помилки програми» (not an audit action)
+RESYNC = "resync"  # the listener reconnected: events may have been missed, reload everything
+SESSION_ENDED = "session_ended"  # to one tab only: its session is over, show the sign-in (1.6.2)
+
+# Nothing on any screen changes: not sent at all.
+QUIET = frozenset(
+    {
+        AuditAction.LOGIN_OK,
+        AuditAction.LOGOUT,
+        AuditAction.PASSWORD_CHANGED,
+        AuditAction.ERRORS_SEEN,
+        AuditAction.FAILED_LOGINS_SEEN,
+    }
+)
+# User accounts, failed logins, the error journal, «Пропозиції»: only the admin has screens.
+ADMIN_ONLY = frozenset(
+    {
+        AuditAction.LOGIN_FAILED,
+        AuditAction.LOGIN_LOCKED,
+        AuditAction.USER_CREATED,
+        AuditAction.USER_CHANGED,
+        AuditAction.USER_BLOCKED,
+        AuditAction.USER_UNBLOCKED,
+        AuditAction.SESSION_CLOSED,
+        AuditAction.SESSION_IP_CHANGED,
+        AuditAction.PROPOSAL_SENT,  # «Пропозиції» (1.7.0): the admin's tab and its number
+        AuditAction.PROPOSAL_CHANGED,
+        AuditAction.PROFILE_CHANGED,  # 1.8: a name in «Користувачі»
+        ERROR_LOGGED,
+    }
+)
+# After these every open stream checks its own session at once, not at the next heartbeat:
+# «Завершити», blocking or a new role must reach the closed tab in a second (1.6.2).
+ACCOUNT_CHANGES = frozenset(
+    {
+        AuditAction.SESSION_CLOSED,
+        AuditAction.SESSION_IP_CHANGED,  # strict mode (ADR-0036) ends the session
+        AuditAction.USER_BLOCKED,
+        AuditAction.USER_CHANGED,
+    }
+)
+
+
+def is_live(action: str) -> bool:
+    return action not in QUIET
+
+
+def payload(event: AuditEvent) -> str:
+    """The JSON sent with pg_notify: small, no document details."""
+    data: dict[str, Any] = {
+        "action": str(event.action),
+        "object": event.object,
+        "actor_id": event.user_id,
+    }
+    return json.dumps(data, separators=(",", ":"))
+
+
+@dataclass(frozen=True, slots=True)
+class Viewer:
+    user_id: int
+    is_admin: bool
+
+
+def for_viewer(event: dict[str, Any], viewer: Viewer) -> dict[str, Any] | None:
+    """What this person's browser gets, or None when the event is not for him.
+    Accounts and the error journal: admins only."""
+    if event.get("action") in ADMIN_ONLY and not viewer.is_admin:
+        return None
+    return {**event, "own": event.get("actor_id") == viewer.user_id}
