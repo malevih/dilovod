@@ -1,0 +1,77 @@
+# dilovod on the server (ADR-0016): Windows + Docker Desktop (WSL2), closed network.
+# Started and updated by start.ps1 (wizard, then control panel). By hand, in the version folder:
+#   set TEMPLATES_DIR=D:/dilovod-data/templates
+#   docker compose --env-file D:\dilovod-data\.env up -d
+#
+# Images come as files (docker load), the server never pulls from the internet,
+# so every image is named with the exact version that was built and tested.
+
+name: dilovod
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: dilovod
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?run start.cmd first, it creates .env}"
+      POSTGRES_DB: dilovod
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dilovod -d dilovod"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    # no ports: only the API reaches the database, inside the compose network
+
+  api:
+    image: dilovod-api:${DILOVOD_VERSION:?set DILOVOD_VERSION in .env}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://dilovod:${POSTGRES_PASSWORD}@db:5432/dilovod
+      SECURE_COOKIES: "true"
+      STATUS_FILE: /srv/status/status.json  # 1.7.0: written by the panel, «Сервер» reads it
+    volumes:
+      - storage:/data/storage
+      - logs:/data/logs  # dilovod.log, rotated: «Зберегти журнал для розробника» copies it
+      # The unit's templates: .docx + .toml side by side in the DATA folder (1.2.2), read-only.
+      # start.ps1 sets TEMPLATES_DIR (D:/dilovod-data/templates); ./templates for 1.2.1 and older.
+      # Outside the image on purpose: edit the folder, «Оновити шаблони» restarts the API.
+      - ${TEMPLATES_DIR:-./templates}:/srv/templates:ro
+      # 1.7.0: <data>\status\status.json — copies and disk for «Адміністрування» → «Сервер».
+      # The panel overwrites it every 10 minutes (start.ps1, Write-Status); read-only here.
+      - ${STATUS_DIR:-./status}:/srv/status:ro
+    # no ports: Caddy is the only way in
+
+  web:
+    image: dilovod-web:${DILOVOD_VERSION}
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      SITE_ADDRESS: "${SITE_ADDRESS:?set SITE_ADDRESS in .env, e.g. ai-agent, 10.0.0.5}"  # every name and IP, the main one first
+      PUBLIC_URL: "${PUBLIC_URL:?set PUBLIC_URL in .env, https://address or https://address:port}"
+      DEFAULT_SNI: "${DEFAULT_SNI:-localhost}"  # the main IP: its certificate for browsers that typed an IP
+      HTTPS_SUFFIX: "${HTTPS_SUFFIX:-}"  # ":8443" when 443 is taken: the http -> https redirect keeps it
+    ports:
+      # 1.6.3 (ADR-0035): on this computer only. dilovod-relay.exe takes the public ports
+      # (HTTPS_PORT 443 or 8443, HTTP_PORT, CERT_PORT 8080 — the wizard picks them) and
+      # passes every connection here with the visitor's real address. Nothing else on the
+      # network reaches Caddy, so nobody can send it a false address.
+      - "127.0.0.1:${INNER_HTTPS_PORT:-18443}:443"
+      - "127.0.0.1:${INNER_HTTP_PORT:-18080}:80"
+      - "127.0.0.1:${INNER_CERT_PORT:-18088}:8080"  # http://SERVER:8080/cert — the certificate page
+    volumes:
+      - caddy-data:/data  # Caddy's own certificate authority lives here: keep it
+      - caddy-config:/config
+
+volumes:
+  db-data:
+  storage:
+  logs:
+  caddy-data:
+  caddy-config:

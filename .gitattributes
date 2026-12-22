@@ -1,0 +1,5 @@
+# Windows runs the downloaded .cmd: it needs CRLF
+frontend/cert/install.txt text eol=crlf
+# Windows PowerShell 5.1 and cmd on the server
+deploy/*.ps1 text eol=crlf
+deploy/*.cmd text eol=crlf

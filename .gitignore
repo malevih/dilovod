@@ -1,0 +1,68 @@
+# ---------------------------------------------------------------------------
+# SENSITIVE DATA — must never reach Git.
+# Real documents never go into the repository.
+# Tests use anonymized data only.
+# ---------------------------------------------------------------------------
+/data/
+/storage/
+backend/storage/
+/templates/
+deploy/templates/
+/samples/
+*.doc
+*.docx
+!backend/tests/fixtures/**/*.docx
+!backend/tests/fixtures/**/*.doc
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+
+# Backups
+/backups/
+*.dump
+*.sql.gz
+
+# ---------------------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+requirements-audit.txt
+*.egg-info/
+dist/
+build/
+
+# ---------------------------------------------------------------------------
+# Frontend (Angular, added in module 7)
+# ---------------------------------------------------------------------------
+node_modules/
+frontend/dist/
+frontend/.angular/
+
+# ---------------------------------------------------------------------------
+# Editors and OS
+# ---------------------------------------------------------------------------
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+
+# Vite dependency cache (npm run dev)
+frontend/.vite/
+
+# e2e/run.sh scratch (uploaded files, logs, golden package)
+e2e/.storage/
+e2e/.logs/
+e2e/.package/
+
+# the relay built by hand (1.6.3): the release builds its own
+relay/*.exe

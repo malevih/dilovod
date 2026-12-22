@@ -1,0 +1,71 @@
+"""Audit log: who did what, when and from which machine. Only ever appended to."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import StrEnum
+
+
+class Role(StrEnum):
+    ADMIN = "admin"  # accounts, lists, the audit log, the error journal
+    SUPERCHIEF = "superchief"  # суперначальник: registers incoming documents, sees everything
+    CHIEF = "chief"  # начальник: sets the executor and the department's deadline
+    USER = "user"  # співробітник
+
+    @property
+    def label(self) -> str:
+        return {
+            Role.ADMIN: "адміністратор",
+            Role.SUPERCHIEF: "суперначальник",
+            Role.CHIEF: "начальник",
+        }.get(self, "співробітник")
+
+
+class AuditAction(StrEnum):
+    LOGIN_OK = "login_ok"
+    LOGIN_FAILED = "login_failed"
+    LOGIN_LOCKED = "login_locked"  # refused: too many failed attempts
+    LOGOUT = "logout"
+    USER_CREATED = "user_created"
+    PASSWORD_CHANGED = "password_changed"  # noqa: S105 (a name, the password is never logged)
+    USER_BLOCKED = "user_blocked"
+    USER_UNBLOCKED = "user_unblocked"
+    ERRORS_SEEN = "errors_seen"  # an admin looked at the error journal
+    FAILED_LOGINS_SEEN = "failed_logins_seen"  # an admin looked at the failed logins
+    USER_CHANGED = "user_changed"  # name or role changed by an admin (1.3.0)
+    SESSION_CLOSED = "session_closed"  # «Завершити» in «Активні сеанси» (1.6.2)
+    SESSION_IP_CHANGED = "session_ip_changed"  # a request from another address (1.6.4)
+    PROPOSAL_SENT = "proposal_sent"  # «Пропозиції» (1.7.0)
+    PROPOSAL_CHANGED = "proposal_changed"  # an admin set its стан
+    PROFILE_CHANGED = "profile_changed"  # a person changed his own name or rank («Мій профіль»)
+
+
+@dataclass(frozen=True, slots=True)
+class AuditEvent:
+    action: AuditAction
+    login: str  # who (for a failed login: the login that was typed)
+    ip: str | None = None  # the machine
+    user_agent: str = ""
+    object: str = ""  # "user:12", "proposal:3"
+    details: str = ""  # short, human
+    user_id: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Actor:
+    """Who is acting and from where; every scenario call carries one."""
+
+    login: str
+    user_id: int | None = None
+    ip: str | None = None
+    user_agent: str = ""
+    is_admin: bool = False
+    role: Role = Role.USER
+
+    def event(self, action: AuditAction, object: str = "", details: str = "") -> AuditEvent:
+        return AuditEvent(
+            action, self.login, self.ip, self.user_agent, object, details, self.user_id
+        )
+
+
+SYSTEM = Actor("system", is_admin=True, role=Role.ADMIN)  # command line and tests
