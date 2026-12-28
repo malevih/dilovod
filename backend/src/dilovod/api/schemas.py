@@ -52,6 +52,13 @@ ACTION_LABELS = {
     AuditAction.PROFILE_CHANGED: "Змінив свій профіль",
     AuditAction.DICTIONARY_ADDED: "Додав значення довідника",
     AuditAction.DICTIONARY_CHANGED: "Змінив значення довідника",
+    AuditAction.DOCUMENT_ASSIGNED: "Призначив виконавця",
+    AuditAction.DOCUMENT_REASSIGNED: "Змінив виконавця",
+    AuditAction.DOCUMENT_FILLED: "Заповнив документ",
+    AuditAction.DOCUMENT_COMPLETED: "Виконав документ",
+    AuditAction.DOCUMENT_APPROVED: "Перевірив і закрив документ",
+    AuditAction.DOCUMENT_RETURNED: "Повернув документ",
+    AuditAction.DOCUMENT_REOPENED: "Відкрив документ знову",
     AuditAction.ERRORS_SEEN: "Переглянув помилки програми",
     AuditAction.FAILED_LOGINS_SEEN: "Переглянув невдалі входи",
 }

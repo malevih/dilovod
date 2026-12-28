@@ -6,12 +6,14 @@ migration but no PostgreSQL enum type to alter.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CheckConstraint,
+    Date,
     Enum,
     ForeignKey,
     Index,
@@ -27,6 +29,7 @@ from sqlalchemy.types import DateTime
 
 from dilovod.domain.audit import AuditAction, Role
 from dilovod.domain.dictionaries import Kind
+from dilovod.domain.documents import Review
 from dilovod.domain.error_events import ErrorKind
 from dilovod.domain.proposals import ProposalStatus
 
@@ -192,3 +195,51 @@ Index(
     func.lower(DictionaryItemRow.name),
     unique=True,
 )
+
+
+class DocumentRow(Base):
+    """What is known about an incoming document (never the document itself) and who does what
+    with it. The rules: domain/documents.py; docs/contracts/two-chiefs.md."""
+
+    __tablename__ = "documents"
+    __table_args__ = (
+        CheckConstraint("executor_id IS NOT NULL OR review = 'open'", name="executor_first"),
+        CheckConstraint("executor_id IS NOT NULL OR chief_id IS NULL", name="chief_has_executor"),
+        CheckConstraint("dept_deadline <= super_deadline", name="dept_deadline"),
+        CheckConstraint("sheets > 0", name="sheets"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    number: Mapped[str] = mapped_column(String(64))
+    doc_date: Mapped[date] = mapped_column(Date)
+    super_deadline: Mapped[date] = mapped_column(Date)
+    chief_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
+    executor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
+    dept_deadline: Mapped[date | None] = mapped_column(Date)
+    review: Mapped[Review] = mapped_column(
+        _enum(Review, "review"), server_default=Review.OPEN.value
+    )
+    classification_id: Mapped[int | None] = mapped_column(ForeignKey("dictionary_items.id"))
+    summary: Mapped[str] = mapped_column(Text, server_default="")
+    copy_number: Mapped[str] = mapped_column(String(32), server_default="")
+    sheets: Mapped[int | None] = mapped_column(Integer)
+    note: Mapped[str] = mapped_column(Text, server_default="")
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _now()
+
+    chief: Mapped[UserRow | None] = relationship(foreign_keys=chief_id)
+    executor: Mapped[UserRow | None] = relationship(foreign_keys=executor_id)
+    addressees: Mapped[list[UserRow]] = relationship(
+        secondary="document_addressees", order_by=UserRow.id
+    )
+
+
+class DocumentAddresseeRow(Base):
+    """The розпис: whom the суперначальник addressed the document to."""
+
+    __tablename__ = "document_addressees"
+
+    document_id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True, index=True)

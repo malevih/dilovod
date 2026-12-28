@@ -40,6 +40,13 @@ class AuditAction(StrEnum):
     PROFILE_CHANGED = "profile_changed"  # a person changed his own name or rank («Мій профіль»)
     DICTIONARY_ADDED = "dictionary_added"  # a value added to a довідник
     DICTIONARY_CHANGED = "dictionary_changed"  # renamed, switched off or on
+    DOCUMENT_ASSIGNED = "document_assigned"  # the first виконавець
+    DOCUMENT_REASSIGNED = "document_reassigned"  # another виконавець, or handed to a начальник
+    DOCUMENT_FILLED = "document_filled"
+    DOCUMENT_COMPLETED = "document_completed"  # «Виконано»
+    DOCUMENT_APPROVED = "document_approved"  # reviewed and closed
+    DOCUMENT_RETURNED = "document_returned"
+    DOCUMENT_REOPENED = "document_reopened"
 
 
 @dataclass(frozen=True, slots=True)
