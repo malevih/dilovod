@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Хто що робить з документом</title>
+<meta name="claude:search" content="Інтерактивна схема документообігу: натискаєш на роль (суперначальник, начальник, співробітник, адміністратор) і бачиш її дії на маршруті документа та поля, які вона заповнює. Нижче покрокові приклади з карткою документа, що заповнюється. Workflow diagram, swimlane, role map, state machine.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6fa,#0f1626);--card:light-dark(#fff,#182238);--ink:light-dark(#172033,#e8ecf5);--mut:light-dark(#5b6577,#a5b0c6);--line:light-dark(#d0d5dd,#34415f);--navy:light-dark(#14213d,#0a1020);--blue:light-dark(#2f5bea,#7f9dff);--soft:light-dark(#e6edff,#22315a);--on:light-dark(#fff,#0f1626);--warn:light-dark(#fff4dd,#3c2f10);--warnink:light-dark(#8a5300,#ffd27a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,48px) max(16px,calc((100vw - 1160px)/2))}
+h1{font-size:clamp(30px,5vw,44px);line-height:1.08;margin:0 0 8px;font-weight:650}
+h2{font-size:clamp(23px,3vw,30px);line-height:1.15;margin:0 0 6px;font-weight:650}
+h3{font-size:17px;margin:0 0 8px;font-weight:650}
+p{margin:0;max-width:66ch}.mut{color:var(--mut)}
+button{font:inherit;color:inherit;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:8px 16px;cursor:pointer}
+button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:var(--on);font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--navy);color:#fff}.top p{color:#c9d2e3}
+.top .row{margin-top:20px}.top button{background:#1c2c4f;border-color:#3b4e7a;color:#fff}
+.top button[aria-pressed=true]{background:#fff;border-color:#fff;color:#14213d}
+.top :focus-visible{outline-color:#9db4f5}
+#say{color:#fff;margin-top:18px;font-size:18px;min-height:3em}
+#route{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-top:20px;padding:0;list-style:none}
+#route li{background:#1c2c4f;border-radius:10px;padding:14px;margin:0}
+#route b{display:block;margin-bottom:10px;font-size:17px}
+#route span{display:block;padding:8px 10px;border-radius:6px;margin-top:6px;font-size:15px;line-height:1.3;color:#a9b5cd;border:1px solid #3b4e7a}
+#route .main{background:#fff;border-color:#fff;color:#14213d;font-weight:600}
+#route .can{border:1px dashed #fff;color:#fff}
+#route small{display:block;font-size:13px;font-weight:400;margin-top:2px}
+@media(max-width:820px){#route{grid-template-columns:minmax(0,1fr)}#route li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:4px 12px}#route b{margin:8px 0;grid-row:1/9}#route span{grid-column:2;margin-top:0}}
+</style>
+<header class="band top">
+  <h1>Хто що робить з документом</h1>
+  <p>Обери роль — підсвітиться, що вона натискає і що заповнює. Самого документа в системі немає, лише відомості про нього.</p>
+  <div class="row" id="roles" role="group" aria-label="Роль"></div>
+  <p id="say" aria-live="polite"></p>
+  <ol id="route" aria-label="Шлях документа"></ol>
+  <p style="margin-top:14px;font-size:15px">Біле — робить зазвичай. Пунктир — може за потреби. Тьмяне — не ця роль.</p>
+</header>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:clamp(20px,4vw,48px)}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+.doc{background:var(--card);border:1px solid var(--line);border-radius:10px;margin:14px 0 0;padding:6px 18px 12px}
+.doc div{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr);gap:4px 14px;padding:9px 10px;margin:0 -10px;border-bottom:1px solid var(--line)}
+.doc div:last-child{border:0}.doc dt{color:var(--mut)}.doc dd{margin:0}
+.doc .main{background:var(--soft)}.doc .main dt{color:var(--ink);font-weight:600}
+.doc .can{outline:1px dashed var(--blue);outline-offset:-1px}
+@media(max-width:480px){.doc div{grid-template-columns:minmax(0,1fr)}}
+ul{margin:0;padding-left:20px}li+li{margin-top:6px}
+</style>
+<main>
+<section class="band two">
+  <div>
+    <h2>Що заповнює</h2>
+    <p class="mut">Підсвічене заповнює обрана роль. Пунктир — може змінити за потреби.</p>
+    <dl class="doc" id="fields"></dl>
+  </div>
+  <div>
+    <h3>Бачить</h3><p id="sees"></p>
+    <h3 style="margin-top:22px">Не може</h3><ul id="cant"></ul>
+  </div>
+</section>
+
+<style>
+.live{background:var(--card);border-block:1px solid var(--line)}
+.live .row{margin-top:16px}.live .doc{background:var(--bg)}
+#steps{list-style:none;padding:0;margin:18px 0 0;counter-reset:s}
+#steps li{counter-increment:s;display:grid;grid-template-columns:32px minmax(0,1fr);gap:10px;padding:10px 0;margin:0;color:var(--mut)}
+#steps li::before{content:counter(s);width:28px;height:28px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;font-size:14px}
+#steps .done{color:var(--ink)}#steps .now{color:var(--ink);font-weight:600}
+#steps .done::before,#steps .now::before{background:var(--blue);border-color:var(--blue);color:var(--on)}
+#steps em{display:block;font-style:normal;font-weight:400;color:var(--warnink);background:var(--warn);border-radius:6px;padding:4px 8px;margin-top:4px}
+.state{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;font-weight:650;font-size:18px}
+.q{min-height:0;width:24px;height:24px;padding:0;border-radius:50%;margin-left:8px;font-size:14px;line-height:1;position:relative}.q::after{content:"";position:absolute;inset:-10px}
+.tip{display:block;margin-top:6px;font-size:14px;color:var(--mut)}.tip[hidden]{display:none}.q:hover+.tip[hidden]{display:block}
+.chk{background:var(--blue);color:var(--on);border-radius:5px;padding:1px 7px;font-weight:600}
+.new{background:var(--soft);transition:background .4s}
+</style>
+<section class="band live">
+  <h2>Пройти на прикладі</h2>
+  <p class="mut">Люди й дані вигадані. Суперначальник — Бондар, начальники — Мельник і Шевченко, співробітники — Коваль і Ткач.</p>
+  <div class="row" id="cases" role="group" aria-label="Приклад"></div>
+  <div class="two" style="margin-top:8px">
+    <div><ol id="steps"></ol>
+      <div class="row"><button id="back">Назад</button><button id="next" aria-pressed="true">Далі</button></div></div>
+    <div><div class="state" style="margin-top:20px"><span>Документ № 214</span><span id="state" aria-live="polite"></span></div><dl class="doc" id="card"></dl></div>
+  </div>
+</section>
+
+<section class="band">
+  <p class="mut">Правила словами: docs/contracts/two-chiefs.md. Якщо схема і правила розходяться, правильні правила. Реєстрація та екрани — у наступних контрактах.</p>
+</section>
+</main>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const S='s',C='c',U='u',A='a';
+const roles={
+ s:{n:'Суперначальник',say:'Реєструє документ і робить розпис: на кого він. Далі лише контролює, а втручається, коли щось зависло.',sees:'Усі документи.',cant:['Передати документ начальнику, якого немає в розписі.','Відкрити закритий документ без причини.']},
+ c:{n:'Начальник',say:'Хто з розпису перший узяв документ, той і веде його: призначає виконавця або виконує сам, а потім перевіряє.',sees:'Документи, де він є в розписі. Навіть якщо веде їх інший начальник.',cant:['Призначити виконавця, якщо інший начальник уже це зробив.','Передати документ іншому начальнику: це робить лише суперначальник.','Повернути без зауваження.']},
+ u:{n:'Співробітник',say:'Виконує, дописує відомості про документ і натискає «Виконано».',sees:'Лише документи, де він зараз виконавець.',cant:['Натиснути «Виконано» без стислого змісту.','Скасувати своє «Виконано»: повернути може лише начальник.','Правити поля, поки документ на перевірці чи закритий.']},
+ a:{n:'Адміністратор',say:'Бачить усе й може все, що суперначальник. Плюс користувачі, довідники і журнал. У журналі видно, що діяв саме він.',sees:'Усі документи і весь журнал.',cant:['Бути виконавцем.']}
+};
+/* m: зазвичай, k: може за потреби */
+const route=[
+ ['Реєстрація',[['Зареєструвати і зробити розпис',S,A]]],
+ ['Без виконавця',[['Призначити виконавця',C,S+A],['Виконаю сам',C,'']]],
+ ['В роботі',[['Заповнити поля',U,C,'начальник — коли виконує сам'],['Виконано',U,C,'начальник — коли виконує сам, тоді одразу закрито'],['Змінити виконавця','',C+S+A],['Передати іншому начальнику','',S+A]]],
+ ['На перевірці',[['Закрити',C,S+A],['Повернути із зауваженням',C,S+A],['Змінити виконавця','',C+S+A],['Передати іншому начальнику','',S+A]]],
+ ['Закрито',[['Відкрити знову, з причиною','',C+S+A]]]
+];
+const fields=[
+ ['no','№ і дата','з документа',S,A],['res','Резолюція','з довідника',S,A],['to','Розпис','один чи кілька начальників або один співробітник',S,A],['due','Строк','дата',S,A],
+ ['exec','Виконавець','одна людина',C,S+A],['dept','Строк відділу','не обов’язково; не пізніше строку суперначальника',C,''],
+ ['grif','Гриф','з довідника',U,C],['sum','Стислий зміст','без нього «Виконано» не спрацює',U,C],['copy','№ примірника, аркуші','числа',U,C],
+ ['done','Дата виконання','ставиться сама після «Виконано»','',''],['note','Зауваження чи причина','коли повертають або відкривають знову',C,S+A]
+];
+const q=`<button class="q" aria-expanded="false" aria-label="Що це?">?</button><small class="tip" hidden>Виділений начальник перевіряє документ. Окремо його не призначають: це той, хто призначив виконавця.</small>`;
+const cls=(m,k,r)=>m.includes(r)?'main':k.includes(r)?'can':'';
+function role(r){
+ $('roles').innerHTML=Object.entries(roles).map(([k,v])=>`<button id="r-${k}" data-r="${k}" aria-pressed="${k===r}">${v.n}</button>`).join('');
+ const R=roles[r];$('say').textContent=R.say;$('sees').textContent=R.sees;
+ $('cant').innerHTML=R.cant.map(x=>`<li>${x}</li>`).join('');
+ $('route').innerHTML=route.map(([n,a])=>`<li><b>${n}</b>${a.map(([t,m,k,h])=>{const c=cls(m,k,r);return `<span class="${c}">${t}${h&&r===C?`<small>${h.replace('начальник — ','')}</small>`:''}</span>`}).join('')}</li>`).join('');
+ $('fields').innerHTML=fields.map(([,n,h,m,k])=>`<div class="${cls(m,k,r)}"><dt>${n}</dt><dd>${h}</dd></div>`).join('');
+}
+$('roles').onclick=e=>{const b=e.target.closest('button');if(b){role(b.dataset.r);$('r-'+b.dataset.r).focus()}};
+
+const reg={t:'Бондар реєструє документ, у розписі Мельник і Шевченко.',st:'Без виконавця',f:{no:'214, 28.12.2026',res:'До виконання',to:'Мельник, Шевченко',due:'27.01.2027'}};
+const as=(c,u)=>({t:`${c} призначає виконавцем ${u}.`,st:'В роботі',f:{chief:c,exec:{'Коваля':'Коваль','Ткача':'Ткач'}[u],dept:'20.01.2027'}});
+const fill=u=>({t:`${u} заповнює поля.`,st:'В роботі',f:{grif:'Без грифу',sum:'Лист щодо звітності за 2026 рік',copy:'1, 3 арк.'}});
+const done=u=>({t:`${u} натискає «Виконано».`,st:'На перевірці',f:{done:'15.01.2027'}});
+const cases=[
+ ['Звичайний шлях',[reg,{...as('Мельник','Коваля'),w:'Шевченко документ бачить, але змінити вже нічого не може.'},fill('Коваль'),done('Коваль'),{t:'Мельник перевіряє і закриває.',st:'Закрито',f:{}}]],
+ ['Повернули',[reg,as('Мельник','Коваля'),fill('Коваль'),done('Коваль'),{t:'Мельник повертає із зауваженням.',st:'В роботі',f:{note:'Неточний зміст',done:''},w:'Без зауваження повернути не можна.'},{t:'Коваль виправляє і знову натискає «Виконано».',st:'На перевірці',f:{sum:'Лист щодо річної звітності за 2026 рік, строк подання',done:'16.01.2027'}},{t:'Мельник закриває.',st:'Закрито',f:{}}]],
+ ['Виконаю сам',[reg,{t:'Шевченко натискає «Виконаю сам».',st:'В роботі',f:{chief:'Шевченко',exec:'Шевченко'}},{t:'Шевченко натискає «Виконано».',st:'В роботі',f:{},w:'Відмова: немає стислого змісту.'},fill('Шевченко'),{t:'Шевченко знову натискає «Виконано».',st:'Закрито',f:{done:'15.01.2027'},w:'Перевірки немає: він виконував сам.'}]],
+ ['Виконавець захворів',[reg,as('Мельник','Коваля'),fill('Коваль'),{t:'Мельника теж немає. Бондар змінює виконавця на Ткача.',st:'В роботі',f:{exec:'Ткач'},w:'Заповнене лишилося. Коваль документа більше не бачить.'},done('Ткач'),{t:'Перевіряє і закриває Мельник.',st:'Закрито',f:{},w:'Перевіряє той самий начальник. Якщо чекати не можна, закриє Бондар.'}]],
+ ['Немає обох начальників',[reg,{t:'Мельник і Шевченко у відпустці. Бондар сам призначає Ткача.',st:'В роботі',f:{exec:'Ткач'}},fill('Ткач'),done('Ткач'),{t:'Першим виходить Шевченко, перевіряє і закриває.',st:'Закрито',f:{},w:'Перевірити міг би й Мельник, а в крайньому разі сам Бондар.'}]],
+ ['Передали іншому',[reg,as('Мельник','Коваля'),{t:'Мельник хоче передати документ Шевченку.',st:'В роботі',f:{},w:'Відмова: передати може лише суперначальник.'},{t:'Бондар передає документ Шевченку.',st:'В роботі',f:{chief:'Шевченко',exec:'Шевченко'}},{t:'Шевченко призначає свого Ткача.',st:'В роботі',f:{exec:'Ткач'},w:'Тепер перевіряє Шевченко, а Мельник лише бачить.'}]]
+];
+let c=0,i=0;
+function show(){
+ const st=cases[c][1],v={};
+ $('cases').innerHTML=cases.map(([n],k)=>`<button id="k-${k}" data-k="${k}" aria-pressed="${k===c}">${n}</button>`).join('');
+ $('steps').innerHTML=st.map((s,k)=>`<li class="${k<i?'done':k===i?'now':''}"${k===i?' aria-current="step"':''}><div>${s.t}${s.w&&k<=i?`<em>${s.w}</em>`:''}</div></li>`).join('');
+ st.slice(0,i+1).forEach(s=>Object.assign(v,s.f));
+ $('state').textContent=st[i].st;
+ $('card').innerHTML=fields.map(([k,n])=>`<div class="${k in st[i].f?'new':''}"><dt>${n}</dt><dd>${k==='to'?v.to.split(', ').map(x=>x===v.chief?`<b class="chk">${x}</b>`:x).join(', ')+q:v[k]||'—'}</dd></div>`).join('');
+ $('back').disabled=!i;$('next').textContent=i<st.length-1?'Далі':'Спочатку';
+}
+$('cases').onclick=e=>{const b=e.target.closest('button');if(b){c=+b.dataset.k;i=0;show();$('k-'+c).focus()}};
+$('next').onclick=()=>{i=i<cases[c][1].length-1?i+1:0;show()};
+$('back').onclick=()=>{i=Math.max(0,i-1);show()};
+$('card').onclick=e=>{const b=e.target.closest('.q');if(b){const t=b.nextElementSibling;t.hidden=!t.hidden;b.setAttribute('aria-expanded',!t.hidden)}};
+role('c');i=1;show();
+}
+</script>
+</body>
+</html>
