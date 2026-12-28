@@ -32,8 +32,8 @@ class DocumentOut(BaseModel):
     number: str
     doc_date: date
     super_deadline: date
-    chiefs: list[PersonOut]  # начальники of the розпис
-    chief: PersonOut | None
+    addressees: list[PersonOut]  # the розпис
+    chief: PersonOut | None  # who of them reviews
     executor: PersonOut | None
     dept_deadline: date | None
     state: str
@@ -52,8 +52,8 @@ class DocumentOut(BaseModel):
             number=document.number,
             doc_date=document.doc_date,
             super_deadline=document.super_deadline,
-            chiefs=[PersonOut.of(p) for p in document.chiefs],
-            chief=PersonOut.of(document.chief) if document.chief else None,
+            addressees=[PersonOut.of(p) for p in document.addressees],
+            chief=PersonOut.of(document.leader) if document.leader else None,
             executor=PersonOut.of(document.executor) if document.executor else None,
             dept_deadline=document.dept_deadline,
             state=document.state.value,

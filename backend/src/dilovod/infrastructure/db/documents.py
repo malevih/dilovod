@@ -28,6 +28,7 @@ class Documents:
             number=row.number,
             doc_date=row.doc_date,
             super_deadline=row.super_deadline,
+            addressees=tuple(_person(a.user) for a in row.addressees),
             chiefs=tuple(
                 _person(a.user) for a in row.addressees if a.as_chief and a.user.role is Role.CHIEF
             ),

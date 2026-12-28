@@ -68,7 +68,8 @@ class Document:
     number: str
     doc_date: date
     super_deadline: date
-    chiefs: tuple[Person, ...] = ()  # начальники of the розпис, those who still are ones
+    addressees: tuple[Person, ...]  # the розпис as it was made
+    chiefs: tuple[Person, ...] = ()  # its начальники, those who still are ones
     chief: Person | None = None  # «начальник документа»: who took it and reviews it
     executor: Person | None = None
     dept_deadline: date | None = None
@@ -154,15 +155,13 @@ def complete(document: Document, actor: Actor, now: datetime) -> Document:
 
 def approve(document: Document, actor: Actor) -> Document:
     _require_state(document, State.REVIEW)
-    _leads(document, actor)
-    if document.executor is not None and document.executor.id == actor.user_id:
-        raise ForbiddenError("Свою роботу не перевіряють: це зробить хтось інший.")
+    _reviews(document, actor)
     return replace(document, review=Review.APPROVED)
 
 
 def send_back(document: Document, actor: Actor, note: str) -> Document:
     _require_state(document, State.REVIEW)
-    _leads(document, actor)
+    _reviews(document, actor)
     return _back_to_work(replace(document, note=_note(note, "Напишіть, що виправити.")))
 
 
@@ -187,6 +186,12 @@ def _leads(document: Document, actor: Actor) -> None:
     person = _chief(document, actor.user_id)
     if person is None or document.leader not in (None, person):
         raise ForbiddenError("Це може зробити лише начальник, який веде документ.")
+
+
+def _reviews(document: Document, actor: Actor) -> None:
+    _leads(document, actor)
+    if document.executor is not None and document.executor.id == actor.user_id:
+        raise ForbiddenError("Свою роботу не перевіряють: це зробить хтось інший.")
 
 
 def _executes(document: Document, actor: Actor) -> None:
@@ -231,7 +236,8 @@ def _back_to_work(document: Document) -> Document:
 
 
 def _text(value: str, what: str, limit: int) -> str:
-    value = value.replace("\0", "").strip()  # PostgreSQL text cannot hold NUL
+    # PostgreSQL text holds neither NUL nor half a surrogate pair
+    value = value.replace("\0", "").encode("utf-8", "ignore").decode().strip()
     if len(value) > limit:
         raise InputError(f"Задовго: {what} — до {limit} символів.")
     return value

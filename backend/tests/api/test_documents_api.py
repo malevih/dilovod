@@ -14,6 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 from httpx2 import Response
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session, sessionmaker
 
 from dilovod.api.app import create_app
@@ -21,6 +22,7 @@ from dilovod.api.settings import Settings
 from dilovod.application.auth import Auth
 from dilovod.domain.audit import SYSTEM, Role
 from dilovod.infrastructure.db.models import DocumentAddresseeRow, DocumentRow
+from dilovod.infrastructure.db.session import make_engine
 
 PASSWORD = "correct horse battery"  # noqa: S105 (test users)
 PEOPLE = {
@@ -185,7 +187,8 @@ def test_6_handed_to_the_other_chief(office: Office) -> None:
     assert office.ask("melnyk", doc, "reassign", executor="shevchenko").status_code == 403
     assert office.ask("bondar", doc, "reassign", executor="lysenko").status_code == 400
     office.do("bondar", doc, "reassign", executor="shevchenko")
-    after = office.do("shevchenko", doc, "reassign", executor="tkach")
+    after = office.do("shevchenko", doc, "reassign", executor="tkach", dept_deadline="2027-01-19")
+    assert after["dept_deadline"] == "2027-01-19"
     assert (after["chief"]["name"], after["executor"]["name"]) == ("Шевченко А.", "Ткач А.")
     assert office.see("melnyk", doc).status_code == 200
     assert office.ask("melnyk", doc, "reassign", executor="koval").status_code == 403
@@ -262,6 +265,11 @@ def test_the_classification_comes_from_its_own_list(office: Office) -> None:
     assert len(office.journal()) == before
 
 
+def _sign_in(office: Office, login: str) -> None:
+    body = {"login": login, "password": PASSWORD}
+    assert office.clients[login].post("/api/login", json=body).is_success
+
+
 def _role(office: Office, login: str, role: str) -> None:
     body = {"role": role, "last_name": PEOPLE[login][1], "first_name": "А", "rank": "капітан"}
     changed = office.clients["honchar"].patch(f"/api/users/{office.ids[login]}", json=body)
@@ -273,9 +281,19 @@ def test_an_employee_made_a_chief_gets_no_rights_from_the_old_rozpys(office: Off
     office.do("bondar", doc, "reassign", executor="koval")
     assert office.see("tkach", doc).status_code == 404
     _role(office, "tkach", "chief")
-    client = office.clients["tkach"]
-    client.post("/api/login", json={"login": "tkach", "password": PASSWORD})
+    _sign_in(office, "tkach")
     assert office.see("tkach", doc).status_code == 404
+
+
+def test_a_chief_who_is_no_longer_one_loses_the_document(office: Office) -> None:
+    doc = office.document("melnyk", "shevchenko")
+    office.do("melnyk", doc, "assign", executor="koval")
+    _role(office, "melnyk", "user")
+    _sign_in(office, "melnyk")
+    assert office.see("melnyk", doc).status_code == 404
+    card = office.do("shevchenko", doc, "reassign", executor="tkach")
+    assert card["chief"]["name"] == "Шевченко А."
+    assert [p["name"] for p in card["addressees"]] == ["Мельник А.", "Шевченко А."]
 
 
 def test_a_blocked_person_cannot_be_the_executor(office: Office) -> None:
@@ -293,3 +311,11 @@ def test_odd_input_is_refused_not_an_error(office: Office) -> None:
     office.do("melnyk", doc, "assign", executor="koval")
     assert office.ask("koval", doc, "fill", sheets=10**12).status_code == 400
     assert office.do("koval", doc, "fill", summary="Ли\0ст")["summary"] == "Лист"
+
+
+def test_what_people_typed_is_not_in_a_database_error() -> None:
+    engine = make_engine(os.environ["TEST_DATABASE_URL"])
+    with engine.connect() as connection, pytest.raises(DBAPIError) as failed:
+        connection.execute(text("SELECT CAST(:typed AS integer)"), {"typed": "Лист про штат"})
+    engine.dispose()
+    assert "[SQL parameters hidden" in str(failed.value)

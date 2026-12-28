@@ -27,6 +27,7 @@ NEW = Document(
     number="214",
     doc_date=date(2026, 12, 28),
     super_deadline=date(2027, 1, 27),
+    addressees=(MELNYK, SHEVCHENKO),
     chiefs=(MELNYK, SHEVCHENKO),
 )
 
@@ -195,6 +196,8 @@ def test_nobody_reviews_his_own_work_after_a_change_of_role() -> None:
         assert document.state is State.REVIEW
         with pytest.raises(ForbiddenError):
             d.approve(document, by(promoted))
+        with pytest.raises(ForbiddenError):
+            d.send_back(document, by(promoted), "передумав")
 
 
 def test_a_leading_chief_who_is_no_longer_a_chief() -> None:
@@ -202,6 +205,7 @@ def test_a_leading_chief_who_is_no_longer_a_chief() -> None:
     document = replace(working(), chief=demoted, chiefs=(SHEVCHENKO,))
     assert not d.sees(document, by(demoted))
     assert d.reassign(document, by(SHEVCHENKO), TKACH).chief == SHEVCHENKO
+    assert d.reassign(document, by(BONDAR), TKACH).chief is None
     again = d.reassign(document, by(BONDAR), demoted)
     assert d.complete(again, by(demoted), NOW).state is State.REVIEW
 
@@ -210,6 +214,8 @@ def test_only_the_executor_fills_the_fields() -> None:
     assert who_may(_fill, document=working()) == {"Коваль"}
     document = d.fill(working(), by(KOVAL), Fields(None, "Лист", " 1 ", 3))
     assert document.fields == Fields(None, "Лист", "1", 3)
+    broken = d.fill(working(), by(KOVAL), Fields(summary="Ли\0ст\ud800"))
+    assert broken.fields.summary == "Лист"
     assert d.fill(document, by(KOVAL), Fields()).fields == Fields()  # emptied
     for sheets in (0, 10**12):
         with pytest.raises(InputError):
