@@ -1,6 +1,6 @@
 # Документ на двох начальників: хто призначає і хто закриває
 
-Status: in progress
+Status: acceptance
 Fix rounds: 2
 Base commit: 763c2b375219be88caf18980b4bc57e48e6ed2c9
 
