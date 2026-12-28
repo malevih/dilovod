@@ -20,7 +20,7 @@ from dilovod.api.app import create_app
 from dilovod.api.settings import Settings
 from dilovod.application.auth import Auth
 from dilovod.domain.audit import SYSTEM, Role
-from dilovod.infrastructure.db.models import DocumentRow, UserRow
+from dilovod.infrastructure.db.models import DocumentAddresseeRow, DocumentRow
 
 PASSWORD = "correct horse battery"  # noqa: S105 (test users)
 PEOPLE = {
@@ -48,7 +48,10 @@ class Office:
                 doc_date=date(2026, 12, 28),
                 super_deadline=date(2027, 1, 27),
                 executor_id=self.ids[executor] if executor else None,
-                addressees=[session.get_one(UserRow, self.ids[a]) for a in addressees],
+                addressees=[
+                    DocumentAddresseeRow(user_id=self.ids[a], as_chief=PEOPLE[a][0] is Role.CHIEF)
+                    for a in addressees
+                ],
             )
             session.add(row)
             session.flush()
@@ -59,7 +62,8 @@ class Office:
         if "executor" in body:
             body["executor_id"] = self.ids[body.pop("executor")]
         if action == "fill":
-            return self.clients[who].patch(url, json=body)
+            form = {"classification_id": None, "summary": "", "copy_number": "", "sheets": None}
+            return self.clients[who].put(f"{url}/fields", json=form | body)
         return self.clients[who].post(f"{url}/{action}", json=body)
 
     def do(self, who: str, document: int, action: str, **body: Any) -> dict[str, Any]:
@@ -101,7 +105,7 @@ def test_1_the_usual_way(office: Office) -> None:
     assert (filled["summary"], filled["copy_number"], filled["sheets"]) == ("Лист", "1", 3)
     done = office.do("koval", doc, "complete")
     assert (done["state_label"], done["chief"]["name"]) == ("На перевірці", "Мельник А.")
-    assert done["done_at"]
+    assert done["done_at"] and done["dept_deadline"] == "2027-01-20"
     assert office.see("shevchenko", doc).status_code == 200
     assert office.ask("shevchenko", doc, "approve").status_code == 403
     assert office.do("melnyk", doc, "approve")["state_label"] == "Закрито"
@@ -256,3 +260,36 @@ def test_the_classification_comes_from_its_own_list(office: Office) -> None:
     before = len(office.journal())
     office.do("koval", doc, "fill", classification_id=good)  # the same again: not an action
     assert len(office.journal()) == before
+
+
+def _role(office: Office, login: str, role: str) -> None:
+    body = {"role": role, "last_name": PEOPLE[login][1], "first_name": "А", "rank": "капітан"}
+    changed = office.clients["honchar"].patch(f"/api/users/{office.ids[login]}", json=body)
+    assert changed.is_success, changed.text
+
+
+def test_an_employee_made_a_chief_gets_no_rights_from_the_old_rozpys(office: Office) -> None:
+    doc = office.document("tkach", executor="tkach")
+    office.do("bondar", doc, "reassign", executor="koval")
+    assert office.see("tkach", doc).status_code == 404
+    _role(office, "tkach", "chief")
+    client = office.clients["tkach"]
+    client.post("/api/login", json={"login": "tkach", "password": PASSWORD})
+    assert office.see("tkach", doc).status_code == 404
+
+
+def test_a_blocked_person_cannot_be_the_executor(office: Office) -> None:
+    doc = office.document("melnyk")
+    blocked = office.clients["honchar"].post(f"/api/users/{office.ids['koval']}/block")
+    assert blocked.is_success, blocked.text
+    refused = office.ask("melnyk", doc, "assign", executor="koval")
+    assert refused.status_code == 400 and "заблоковано" in refused.json()["detail"]
+
+
+def test_odd_input_is_refused_not_an_error(office: Office) -> None:
+    doc = office.document("melnyk")
+    assert office.ask("melnyk", doc, "assign", executor_id=10**12).status_code == 422
+    assert office.see("melnyk", 10**12).status_code == 422
+    office.do("melnyk", doc, "assign", executor="koval")
+    assert office.ask("koval", doc, "fill", sheets=10**12).status_code == 400
+    assert office.do("koval", doc, "fill", summary="Ли\0ст")["summary"] == "Лист"

@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from dilovod.domain.documents import Document, Person
+from dilovod.domain.audit import Role
+from dilovod.domain.documents import Document, Fields, Person
 from dilovod.domain.users import short_name
 from dilovod.infrastructure.db.models import DocumentRow, UserRow
 from dilovod.infrastructure.db.session import NotFoundError
@@ -27,15 +28,14 @@ class Documents:
             number=row.number,
             doc_date=row.doc_date,
             super_deadline=row.super_deadline,
-            addressees=tuple(_person(user) for user in row.addressees),
+            chiefs=tuple(
+                _person(a.user) for a in row.addressees if a.as_chief and a.user.role is Role.CHIEF
+            ),
             chief=_person(row.chief) if row.chief else None,
             executor=_person(row.executor) if row.executor else None,
             dept_deadline=row.dept_deadline,
             review=row.review,
-            classification_id=row.classification_id,
-            summary=row.summary,
-            copy_number=row.copy_number,
-            sheets=row.sheets,
+            fields=Fields(row.classification_id, row.summary, row.copy_number, row.sheets),
             note=row.note,
             done_at=row.done_at,
         )
@@ -47,10 +47,10 @@ class Documents:
         row.executor_id = document.executor.id if document.executor else None
         row.dept_deadline = document.dept_deadline
         row.review = document.review
-        row.classification_id = document.classification_id
-        row.summary = document.summary
-        row.copy_number = document.copy_number
-        row.sheets = document.sheets
+        row.classification_id = document.fields.classification_id
+        row.summary = document.fields.summary
+        row.copy_number = document.fields.copy_number
+        row.sheets = document.fields.sheets
         row.note = document.note
         row.done_at = document.done_at
 

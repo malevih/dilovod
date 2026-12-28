@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from dilovod.domain import documents as rules
 from dilovod.domain.audit import Actor, AuditAction
 from dilovod.domain.dictionaries import Kind
-from dilovod.domain.documents import Document, Person
+from dilovod.domain.documents import Document, Fields, Person
 from dilovod.domain.errors import InputError
 from dilovod.infrastructure.db.accounts import Accounts
 from dilovod.infrastructure.db.dictionaries import Dictionaries
@@ -47,36 +47,25 @@ class DocumentFlow:
             _said_assigned,
         )
 
-    def reassign(self, document_id: int, actor: Actor, executor_id: int) -> Document:
+    def reassign(
+        self, document_id: int, actor: Actor, executor_id: int, dept_deadline: date | None = None
+    ) -> Document:
         return self._act(
             document_id,
             actor,
             AuditAction.DOCUMENT_REASSIGNED,
-            lambda session, before: rules.reassign(before, actor, _executor(session, executor_id)),
-            lambda before, after: f"{_name(before.executor)} → {_name(after.executor)}",
+            lambda session, before: rules.reassign(
+                before, actor, _executor(session, executor_id), dept_deadline
+            ),
+            lambda before, after: f"{_name(before.executor)} → {_said_assigned(before, after)}",
         )
 
-    def fill(
-        self,
-        document_id: int,
-        actor: Actor,
-        *,
-        classification_id: int | None = None,
-        summary: str | None = None,
-        copy_number: str | None = None,
-        sheets: int | None = None,
-    ) -> Document:
+    def fill(self, document_id: int, actor: Actor, fields: Fields) -> Document:
         def rule(session: Session, before: Document) -> Document:
-            after = rules.fill(
-                before,
-                actor,
-                classification_id=classification_id,
-                summary=summary,
-                copy_number=copy_number,
-                sheets=sheets,
-            )
-            if after.classification_id != before.classification_id:
-                _check_classification(session, after.classification_id)
+            after = rules.fill(before, actor, fields)
+            chosen = after.fields.classification_id
+            if chosen not in (None, before.fields.classification_id):
+                _check_classification(session, chosen)
             return after
 
         return self._act(document_id, actor, AuditAction.DOCUMENT_FILLED, rule, _said_filled)
@@ -163,14 +152,16 @@ def _name(person: Person | None) -> str:
     return person.name if person else "—"
 
 
-def _said_assigned(_: Document, after: Document) -> str:
+def _said_assigned(before: Document, after: Document) -> str:
     words = _name(after.executor)
-    if after.dept_deadline:
+    if after.dept_deadline and after.dept_deadline != before.dept_deadline:
         words += f", строк відділу {after.dept_deadline:%d.%m.%Y}"
     return words
 
 
 def _said_filled(before: Document, after: Document) -> str:
     return ", ".join(
-        label for field, label in FIELDS.items() if getattr(before, field) != getattr(after, field)
+        label
+        for field, label in FIELDS.items()
+        if getattr(before.fields, field) != getattr(after.fields, field)
     )

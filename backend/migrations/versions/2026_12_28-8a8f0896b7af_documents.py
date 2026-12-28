@@ -55,7 +55,7 @@ def upgrade() -> None:
     op.create_table(
         "documents",
         sa.Column("id", sa.Integer(), nullable=False),
-        sa.Column("number", sa.String(length=64), nullable=False),
+        sa.Column("number", sa.String(length=64, collation="uk_numeric"), nullable=False),
         sa.Column("doc_date", sa.Date(), nullable=False),
         sa.Column("super_deadline", sa.Date(), nullable=False),
         sa.Column("chief_id", sa.Integer(), nullable=True),
@@ -117,6 +117,7 @@ def upgrade() -> None:
         "document_addressees",
         sa.Column("document_id", sa.Integer(), nullable=False),
         sa.Column("user_id", sa.Integer(), nullable=False),
+        sa.Column("as_chief", sa.Boolean(), nullable=False),
         sa.ForeignKeyConstraint(
             ["document_id"],
             ["documents.id"],

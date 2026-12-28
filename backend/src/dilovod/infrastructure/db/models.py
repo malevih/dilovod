@@ -210,7 +210,7 @@ class DocumentRow(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    number: Mapped[str] = mapped_column(String(64))
+    number: Mapped[str] = mapped_column(String(64, collation="uk_numeric"))  # ADR-0004
     doc_date: Mapped[date] = mapped_column(Date)
     super_deadline: Mapped[date] = mapped_column(Date)
     chief_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
@@ -229,8 +229,8 @@ class DocumentRow(Base):
 
     chief: Mapped[UserRow | None] = relationship(foreign_keys=chief_id)
     executor: Mapped[UserRow | None] = relationship(foreign_keys=executor_id)
-    addressees: Mapped[list[UserRow]] = relationship(
-        secondary="document_addressees", order_by=UserRow.id
+    addressees: Mapped[list[DocumentAddresseeRow]] = relationship(
+        order_by="DocumentAddresseeRow.user_id"
     )
 
 
@@ -243,3 +243,7 @@ class DocumentAddresseeRow(Base):
         ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True
     )
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True, index=True)
+    # as what he was addressed: a співробітник who becomes a начальник later does not start to lead
+    as_chief: Mapped[bool] = mapped_column(Boolean)
+
+    user: Mapped[UserRow] = relationship()
