@@ -11,7 +11,8 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from dilovod.domain import live
-from dilovod.infrastructure.db.documents import Documents
+from dilovod.domain.audit import Actor
+from dilovod.infrastructure.db.documents import Documents, seen_by
 from dilovod.infrastructure.db.models import DocumentRow, NotificationRow
 from dilovod.infrastructure.db.notifications import send
 
@@ -41,8 +42,12 @@ class Bell:
                     user_id=user_id, document_id=document_id, kind=kind, title=title[:200]
                 )
             )
-            send(self.session, json.dumps({"action": live.NOTIFIED, "user_id": user_id}))
+            self.look_again(user_id)
         self.session.flush()
+
+    def look_again(self, user_id: int) -> None:
+        """No line: his lists and his bell are asked for anew."""
+        send(self.session, json.dumps({"action": live.NOTIFIED, "user_id": user_id}))
 
     def take_back(self, document_id: int, kind: str, seconds_ago: float) -> None:
         """«Скасувати»: the lines of the undone action go, the earlier ones of its kind stay."""
@@ -57,7 +62,7 @@ class Bell:
             .returning(NotificationRow.user_id)
         )
         for user_id in set(gone):
-            send(self.session, json.dumps({"action": live.NOTIFIED, "user_id": user_id}))
+            self.look_again(user_id)
 
     def remind(self, user_id: int) -> None:
         """«Строк завтра», «Прострочено»: written when the person looks, once per deadline —
@@ -75,16 +80,20 @@ class Bell:
                 .on_conflict_do_nothing(constraint="uq_notifications_due")
             )
 
-    def lines(self, user_id: int) -> tuple[int, list[Line]]:
+    def lines(self, actor: Actor) -> tuple[int, list[Line]]:
+        """Only about documents he still sees (rule 2): a line shows the current зміст. Nothing is
+        deleted: with the document given back to him the lines are his again."""
+        his = (NotificationRow.user_id == actor.user_id) & seen_by(actor)
         unread = self.session.scalar(
-            select(func.count()).where(
-                NotificationRow.user_id == user_id, NotificationRow.read_at.is_(None)
-            )
+            select(func.count())
+            .select_from(NotificationRow)
+            .join(DocumentRow, DocumentRow.id == NotificationRow.document_id)
+            .where(his, NotificationRow.read_at.is_(None))
         )
         rows = self.session.execute(
             select(NotificationRow, DocumentRow.number, DocumentRow.summary)
             .join(DocumentRow, DocumentRow.id == NotificationRow.document_id)
-            .where(NotificationRow.user_id == user_id)
+            .where(his)
             .order_by(NotificationRow.read_at.is_(None).desc(), NotificationRow.id.desc())
             .limit(SHOWN)
         )

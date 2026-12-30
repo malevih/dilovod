@@ -542,7 +542,7 @@ a.btn2 { display: inline-flex; align-items: center; text-decoration: none; }
 .work-head { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px; }
 .work-head h1, .work-head h2 { margin-right: 8px; font-size: 32px; line-height: 44px; font-weight: 600; letter-spacing: -0.02em; white-space: nowrap; }
 .work-head .seg2 { margin: 0 8px; }
-.beside { flex: 1 1 0; min-height: 0; display: flex; gap: 16px; }
+.beside { position: relative; flex: 1 1 0; min-height: 0; display: flex; gap: 16px; }
 .beside-list { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
 .fill { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; animation: swap 280ms var(--ease); }
 .nothing { align-items: center; justify-content: center; color: var(--ink-2); padding: 24px; }
@@ -663,6 +663,8 @@ a.btn2 { display: inline-flex; align-items: center; text-decoration: none; }
 .steps .now { font-weight: 600; color: var(--ink); }
 .steps .now i::after { background: var(--ink); }
 .steps small { display: block; font-size: 13px; font-weight: 400; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+input:placeholder-shown { text-overflow: ellipsis; }
+.off-list { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 24px; border-bottom: 1px solid var(--line); background: var(--ground); }
 .returned { margin: 0; padding: 12px 16px; border-radius: 12px; background: var(--late-bg); }
 .do { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px 20px; border-radius: 14px; background: var(--ground); }
 .do header { display: flex; align-items: center; justify-content: space-between; min-height: 40px; }
@@ -832,12 +834,13 @@ a.btn2 { display: inline-flex; align-items: center; text-decoration: none; }
   .strip button, .worker-list .strip button { padding: 0 8px 0 10px; gap: 7px; font-size: 14px; }
   .strip b { font-size: 20px; }
   .worker-list { flex-basis: 480px; }
-  .beside > .doc-card:not(.wide) { position: fixed; z-index: 20; top: 64px; right: 0; bottom: 0; width: min(620px, 100vw); border-radius: var(--radius-dialog) 0 0 0; box-shadow: 0 0 60px var(--shade); }
+  .beside > .doc-card:not(.wide) { position: absolute; z-index: 20; top: 0; right: 0; bottom: 0; width: min(620px, 100%); box-shadow: 0 0 60px var(--shade); }
 }
 @media (max-width: 1100px) {
   .workpage { height: auto; }
   .work-head { flex-wrap: wrap; }
   .desk-super, .beside { flex-direction: column; }
+  .beside > .doc-card:not(.wide) { position: fixed; top: 64px; }
   .worker-list, .case-list, .register { flex: none; }
   .fill > .tbl-scroll, .work-rows { flex: none; max-height: 70vh; }
 }

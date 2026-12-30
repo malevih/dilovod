@@ -1,5 +1,6 @@
 /* How a document looks in any list: its №, зміст, deadline, стан (redesign.md, rules 5–10). */
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useBlocker } from "react-router-dom";
 import type { Doc } from "../api";
 import { docNo, dueOf, lateDoc, look, lookOrder, nearDay } from "../lib";
 import type { Column } from "./DataTable";
@@ -58,16 +59,26 @@ export const docText = (d: Doc) => [d.number, d.summary, d.executor?.name, ...d.
 export const rowClass = (open: number | null) => (d: Doc) => (d.id === open ? "picked" : d.state === "closed" ? "done" : undefined);
 
 /** The document whose card stands beside the list. Leaving a card with something typed and not
- *  sent (a remark, a reason) asks first. */
+ *  sent (a remark, a reason) asks first, also when leaving the page. open() and close() say
+ *  whether it was left. */
 export function useOpenDoc() {
   const [doc, setDoc] = useState<Doc | null>(null);
   const [dirty, setDirty] = useState(false);
   const confirm = useConfirm();
+  const mayLeave = () => confirm({ title: "Закрити без збереження?", text: "Введене в картці не збережеться.", action: "Закрити" });
   const go = async (next: Doc | null) => {
-    if (dirty && next?.id !== doc?.id && !(await confirm({ title: "Закрити без збереження?", text: "Введене в картці не збережеться.", action: "Закрити" }))) return;
-    setDirty(false);
+    if (next?.id !== doc?.id) {
+      if (dirty && !(await mayLeave())) return false;
+      setDirty(false);
+    }
     setDoc(next);
+    return true;
   };
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname);
+  useEffect(() => {
+    if (blocker.state === "blocked") void mayLeave().then((yes) => (yes ? blocker.proceed() : blocker.reset()));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blocker.state]);
   /** The same document as it is now (null: it is gone). A save that comes back after the card was
    *  closed or another one opened does not bring the old one back. */
   const refresh = (now: Doc | null) => setDoc((shown) => (now && shown?.id !== now.id ? shown : now));

@@ -26,6 +26,7 @@ export default function SuperDesk({ user }: { user: User }) {
   const [tab, setTab] = useState<DocTab>("open");
   const [fresh, setFresh] = useState<number | null>(null); // the row just registered flows in
   const list = usePagedDocs({ kind: "incoming", tab, q }, { key: "due", dir: 1 });
+  const [away, setAway] = useState<Doc | null>(null); // registered, but the filter or the page hides it
   const card = useOpenDoc();
   const rows = list.data?.rows ?? [];
   const at = rows.findIndex((d) => d.id === card.doc?.id);
@@ -34,9 +35,11 @@ export default function SuperDesk({ user }: { user: User }) {
       <Register
         people={people}
         items={items}
-        onRegistered={(d) => {
+        onRegistered={async (d) => {
           setFresh(d?.id ?? null);
-          void list.load();
+          setAway(null);
+          await list.load();
+          setAway(d);
         }}
       />
       <div className="beside-list">
@@ -51,6 +54,14 @@ export default function SuperDesk({ user }: { user: User }) {
         ) : (
           <>
             <Strip value={tab} onChange={setTab} tabs={TABS.map(([id, label]) => ({ id, label, n: list.data?.counts[id] ?? 0, late: id === "late" }))} />
+            {away && !rows.some((d) => d.id === away.id) && (
+              <div className="card off-list" role="status">
+                {docNo(away.number)} зареєстровано, але на цій сторінці його не видно
+                <button type="button" className="btn2" onClick={() => (setAway(null), void card.open(away))}>
+                  Відкрити {docNo(away.number)}
+                </button>
+              </div>
+            )}
             <section className="card fill">
               <ListTable
                 rows={rows}

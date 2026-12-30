@@ -5,7 +5,7 @@ import { api, type CaseCard, type CaseEntry, type CaseRow, type Location, type P
 import { ListTable, NothingFound, useList, type Column } from "../../components/DataTable";
 import { OVERSEER, Problem } from "../../components/DocCard";
 import { Field, TextField } from "../../components/form";
-import { useAction, useAutosave, useForm, useFresh, useOffice } from "../../components/hooks";
+import { useAction, useAutosave, useForm, useFresh, useNewest, useOffice } from "../../components/hooks";
 import { useUndo } from "../../components/Undo";
 import { Loading, Modal, SearchBox, Strip } from "../../components/ui";
 import { dmy, docNo, message } from "../../lib";
@@ -41,14 +41,10 @@ export default function CasesPage({ user }: { user: User }) {
     }
   }, []);
   useFresh(load);
+  const newest = useNewest();
   const loadCard = useCallback(async () => {
-    if (!open) return;
-    try {
-      setCard(await api.caseCard(open));
-    } catch (e) {
-      setFailed(message(e));
-    }
-  }, [open]);
+    if (open) await newest(api.caseCard(open), setCard, setFailed);
+  }, [open, newest]);
   useEffect(() => void loadCard(), [loadCard]);
 
   const TEST: Record<Tab, (c: CaseRow) => boolean> = { "": () => true, mine: (c) => c.responsible.id === user.id, wait: (c) => c.waiting > 0 };
