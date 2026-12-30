@@ -8,8 +8,7 @@
 # Since 1.5.4 GitHub builds it: download the zip from the repository's Releases page on any
 # computer. Building it on Windows is not supported (no zip/sha256sum in Git Bash).
 #
-# Needs Go (relay/, 1.6.3). Images are built for linux/amd64 (the server), whatever the Mac is. Real templates are
-# NOT added: they live only on the server, in the data folder's templates\ (docs/paths.md).
+# Needs Go (relay/, 1.6.3). Images are built for linux/amd64 (the server), whatever the Mac is.
 # Put «Docker Desktop Installer.exe» into the release's installers\ by hand (it is ~600 MB
 # and has its own licence), or copy the folder from the previous release.
 set -euo pipefail

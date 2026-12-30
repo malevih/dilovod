@@ -1,5 +1,5 @@
-<#
-Tests for the 1.4 panel functions of start.ps1: templates seen by Docker, the move of old copies
+﻿<#
+Tests for the 1.4 panel functions of start.ps1: the move of old copies
 into auto\ and manual\, keeping 5 + 5, and the list «Відновити з копії» offers.
 Run: pwsh -NoProfile -File deploy/tests/panel14.tests.ps1
 No Windows and no Docker: only the named functions are loaded from start.ps1.
@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'; Set-StrictMode -Version 2
 $script = Join-Path $PSScriptRoot '../start.ps1'
 $ast = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $script), [ref]$null, [ref]$null)
 $wanted = 'Get-BackupStamp', 'Get-BackupMoves', 'ConvertFrom-BackupStamp', 'Get-RestorePoints',
-    'Measure-TemplateListing', 'Select-BackupsToDelete'
+    'Select-BackupsToDelete'
 foreach ($fn in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $false)) {
     if ($wanted -contains $fn.Name) { . ([scriptblock]::Create($fn.Extent.Text)) }
 }
@@ -21,15 +21,6 @@ function Check([string]$Name, [bool]$Ok) {
 }
 function Item([string]$Name, [bool]$Folder = $false) { [pscustomobject]@{ Name = $Name; IsFolder = $Folder } }
 function B([string]$Name) { [pscustomobject]@{ Name = $Name; FullName = "X:\backups\$Name" } }
-
-# templates as Docker sees them: `ls -1` of the folder
-$listing = "01_raport.docx`n01_raport.toml`n02_dovidka.docx`n02_dovidka.toml`nREADME.txt`n"
-Check 'two .docx with their .toml' ((Measure-TemplateListing $listing) -eq 2)
-Check 'Windows line ends too' ((Measure-TemplateListing ($listing -replace "`n", "`r`n")) -eq 2)
-Check 'an empty folder (the BitLocker case) has none' ((Measure-TemplateListing '') -eq 0)
-Check 'a .docx without its .toml does not count' ((Measure-TemplateListing "03_raport.docx`n04.toml") -eq 0)
-Check 'letter case of the extension does not matter' ((Measure-TemplateListing "05_vymohy.DOCX`n05_vymohy.toml") -eq 1)
-Check 'Word lock files ~$… do not count' ((Measure-TemplateListing "~`$raport.docx`n~`$raport.toml") -eq 0)
 
 # the old flat layout moves once: dumps -> auto, copies -> manual, anything else stays
 $flat = @(

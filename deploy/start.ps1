@@ -6,8 +6,7 @@ Windows PowerShell 5.1 + WinForms, nothing to install. Started by start.cmd (doc
 Two folders (1.2.2): the VERSION folder (this one, replaced whole on every update) and the
 DATA folder (kept across versions, D:\dilovod-data by default, chosen in the wizard):
   version folder: compose.yaml, images\ (docker save files + version.txt), installers\, start.*
-  data folder:    .env (version, database password, address, ports), templates\ (.docx + .toml,
-                  mounted read-only into the API), logs\setup.log
+  data folder:    .env (version, database password, address, ports), logs\setup.log
 The data folder's path is in C:\ProgramData\dilovod\data.txt. Without that file (1.2.1 and
 older) everything is in the version folder, and the script offers to move it.
 The file is saved as UTF-8 with BOM and CRLF: Windows PowerShell 5.1 needs both.
@@ -32,7 +31,6 @@ function Set-DataDir([string]$Path) {
     <# Every path below follows the data folder; until one is chosen it is the version folder #>
     $script:DataDir = $Path.TrimEnd([char]92)
     $script:EnvFile = Join-Path $script:DataDir '.env'
-    $script:TemplatesDir = Join-Path $script:DataDir 'templates'
     $script:BackupsDir = Join-Path $script:DataDir 'backups'  # 1.2.5: dumps before updates, manual copies
     $script:AutoBackupsDir = Join-Path $script:BackupsDir 'auto'      # 1.4: made by dilovod (before updates; daily since 1.4.1)
     $script:ManualBackupsDir = Join-Path $script:BackupsDir 'manual'  # 1.4: «Зробити копію зараз»
@@ -277,14 +275,13 @@ function Invoke-Docker([string[]]$Arguments, [string]$InputText = $null, [int]$T
 }
 
 function Invoke-Compose([string[]]$Arguments, [string]$InputText = $null, [int]$TimeoutSec = 900) {
-    <# .env and templates come from the data folder: --env-file, and TEMPLATES_DIR for the
-       templates mount in compose.yaml (forward slashes: compose reads D:/x as a Windows path) #>
+    <# .env comes from the data folder (--env-file); STATUS_DIR for the status mount in compose.yaml
+       (forward slashes: compose reads D:/x as a Windows path) #>
     $all = @('compose', '--project-directory', $Root, '-f', (Join-Path $Root 'compose.yaml'))
     if (Test-Path $EnvFile) { $all += @('--env-file', $EnvFile) }
     $all += $Arguments
-    $templates = $TemplatesDir -replace '\\', '/'
     $status = (Get-StatusDir) -replace '\\', '/'  # 1.7.0: status.json, read-only in the API
-    return Invoke-Docker -Arguments $all -InputText $InputText -TimeoutSec $TimeoutSec -Environment @{ TEMPLATES_DIR = $templates; STATUS_DIR = $status }
+    return Invoke-Docker -Arguments $all -InputText $InputText -TimeoutSec $TimeoutSec -Environment @{ STATUS_DIR = $status }
 }
 
 function Get-DockerState {
@@ -466,7 +463,7 @@ function Save-DataDir([string]$Path) {
     if (-not (Test-Path $dir)) { [void](New-Item -ItemType Directory -Force $dir) }
     [System.IO.File]::WriteAllText($DataPointer, $Path + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
     Set-DataDir $Path
-    foreach ($sub in @('templates', 'logs')) {
+    foreach ($sub in @('logs')) {
         $p = Join-Path $Path $sub
         if (-not (Test-Path $p)) { [void](New-Item -ItemType Directory -Force $p) }
     }
@@ -474,12 +471,12 @@ function Save-DataDir([string]$Path) {
 }
 
 function Get-DataFiles([string]$Folder) {
-    <# What moves with the data: .env, templates\*, logs\* — relative path -> SHA-256 #>
+    <# What moves with the data: .env, logs\* — relative path -> SHA-256 #>
     $list = @{}
     $items = @()
     $envPath = Join-Path $Folder '.env'
     if (Test-Path $envPath) { $items += Get-Item -LiteralPath $envPath -Force }
-    foreach ($sub in @('templates', 'logs')) {
+    foreach ($sub in @('logs')) {
         $p = Join-Path $Folder $sub
         if (Test-Path $p) { $items += @(Get-ChildItem -LiteralPath $p -Recurse -File -Force) }
     }
@@ -489,7 +486,7 @@ function Get-DataFiles([string]$Folder) {
 }
 
 function Copy-DataFolder([string]$From, [string]$To) {
-    <# Copies .env, templates\ and logs\ and checks every file arrived unchanged.
+    <# Copies .env and logs\ and checks every file arrived unchanged.
        The old folder is never deleted. Returns $null or the error text. #>
     if (Test-Path (Join-Path $To '.env')) { return "У папці $To уже є налаштування dilovod (.env). Виберіть порожню папку." }
     try {
@@ -544,7 +541,7 @@ function Show-ChooseDataDir([string]$Heading, [string]$Text, [string]$Default, [
 function Move-DataTo([string]$From, [string]$To) {
     <# Copy, check, switch data.txt, restart dilovod on the new folder if it runs.
        Returns $null or the error text; the old folder stays as it was. #>
-    $pr = New-Progress 'Перенесення даних' @('Копіюємо .env, шаблони і журнал', 'Перемикаємо dilovod на нову папку', 'Перезапускаємо dilovod')
+    $pr = New-Progress 'Перенесення даних' @('Копіюємо .env і журнал', 'Перемикаємо dilovod на нову папку', 'Перезапускаємо dilovod')
     Step-Progress $pr 0 "$From → $To"
     $err = Copy-DataFolder $From $To
     if ($err) { Close-Progress $pr $false; return $err }
@@ -552,7 +549,7 @@ function Move-DataTo([string]$From, [string]$To) {
     Save-DataDir $To
     $ps = Invoke-Compose -Arguments @('ps', '--status', 'running', '--format', '{{.Service}}')
     if ($ps.Code -eq 0 -and $ps.Text.Trim()) {
-        Step-Progress $pr 2 'Програма тепер читає шаблони з нової папки, до 2 хвилин.'
+        Step-Progress $pr 2 'Програма тепер працює з нової папки, до 2 хвилин.'
         $err = Start-Procheck
     }
     Close-Progress $pr (-not $err)
@@ -636,8 +633,6 @@ function Sync-DbPassword {
 }
 
 function Start-Procheck {
-    $seen = Test-TemplatesInDocker ''  # 1.4: Windows sees the templates, but does Docker?
-    if (-not $seen.Ok) { return $seen.Text }
     $err = Sync-DbPassword
     if ($err) { return $err }
     $r = Invoke-Compose -Arguments @('up', '-d', '--wait', '--wait-timeout', '300', '--remove-orphans') -TimeoutSec 420
@@ -653,7 +648,7 @@ function Start-Procheck {
 # --- Backups (1.2.5, ADR-0022; two folders since 1.4, ADR-0028) -------------------------------
 # <data>\backups\auto\before-<old>-to-<new>_<time>.dump  the database right before «Оновити до нової версії»
 # <data>\backups\auto\daily-<time>\                      1.4.1: the daily copy, Mon-Fri, the same content as a manual one
-# <data>\backups\manual\copy-<time>\                     «Зробити копію зараз»: db.dump, storage\, caddy-data\, templates\, .env
+# <data>\backups\manual\copy-<time>\                     «Зробити копію зараз»: db.dump, storage\, caddy-data\, .env
 # Made by dilovod and made by hand live apart, so anyone opening the folder sees which is which.
 # The time is part of every name, so the newest is found by name alone, whatever the file dates say.
 
@@ -832,11 +827,10 @@ function Save-Copy($Status, [switch]$NoPrune, [string]$Kind = 'copy') {
         if ($r.Code -ne 0) { $err = "Сертифікат (caddy-data):`n$($r.Text)" }
     }
     if (-not $err) {
-        $Status.Text = 'Шаблони і налаштування…'
+        $Status.Text = 'Налаштування…'
         try {
-            if (Test-Path -LiteralPath $TemplatesDir) { Copy-Item -LiteralPath $TemplatesDir -Destination (Join-Path $dir 'templates') -Recurse -Force }
             Copy-Item -LiteralPath $EnvFile -Destination (Join-Path $dir '.env') -Force
-        } catch { $err = "Шаблони або .env: $_" }
+        } catch { $err = ".env: $_" }
     }
     if ($err) {
         Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
@@ -1090,7 +1084,7 @@ function Restore-FromBackup($Point, $Progress) {
     <# «Відновити з копії». First a copy of the current state (so this can be undone), then the
        database, and for a manual copy the documents too; then dilovod starts again. The program
        version stays as it is: a dump from an older version is brought up to date at start.
-       Certificate, .env and templates are not touched. Returns $null or the error text. #>
+       Certificate and .env are not touched. Returns $null or the error text. #>
     Write-SetupLog "Відновлення з копії: $($Point.Path)"
     Step-Progress $Progress 0 'Щоб це можна було скасувати.'
     $safety = Save-Copy $Progress.Detail -NoPrune
@@ -1111,47 +1105,6 @@ function Restore-FromBackup($Point, $Progress) {
     if ($startErr) { return $startErr }
     Write-SetupLog "Відновлено з копії: $($Point.Path)"
     return $null
-}
-
-# --- Docker sees the templates? (1.4, ADR-0028) --------------------------------------------------
-# Windows can see a folder that Docker Desktop sees empty: a BitLocker disk unlocked after Docker
-# started (06.11). The API then finds no templates and does not start, after the update already
-# changed the database. So before an update and before every start, look with Docker's own eyes.
-
-$script:DockerBlind = $false  # the last check: Docker sees no templates (offer the restart)
-
-function Measure-TemplateListing([string]$Listing) {
-    <# `ls -1` of the templates folder -> how many .docx have their .toml next to them #>
-    $names = @($Listing -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-    $toml = @{}
-    foreach ($n in $names) { if ($n -match '^(.+)\.toml$') { $toml[$Matches[1].ToLowerInvariant()] = $true } }
-    $pairs = 0
-    foreach ($n in $names) {
-        if ($n -match '^(.+)\.docx$' -and -not $n.StartsWith('~$') -and $toml.ContainsKey($Matches[1].ToLowerInvariant())) { $pairs++ }
-    }
-    return $pairs
-}
-
-function Get-TemplatesBlindText {
-    return "Docker не бачить шаблонів у $TemplatesDir.`n`nЯкщо диск відкрився (BitLocker) після запуску Docker — перезапустіть Docker Desktop. Шаблони в папці Windows бачить, але Docker дивиться на неї так, як вона була до відкриття диска."
-}
-
-function Test-TemplatesInDocker([string]$Version) {
-    <# @{ Ok; Pairs; Text }. Ok is $false only when Docker clearly sees no template; when the check
-       itself cannot run (no image yet, Docker hiccup) it is logged and the start goes on. #>
-    $script:DockerBlind = $false
-    if (-not $Version) { $Version = (Read-Settings)['DILOVOD_VERSION'] }
-    $mount = ($TemplatesDir -replace '\\', '/') + ':/t:ro'
-    $r = Invoke-Docker -Arguments @('run', '--rm', '-v', $mount, '--entrypoint', 'ls', "dilovod-api:$Version", '-1', '/t') -TimeoutSec 120
-    if ($r.Code -ne 0) {
-        Write-SetupLog "Перевірку шаблонів очима Docker пропущено (dilovod-api:$Version): $($r.Text)"
-        return [pscustomobject]@{ Ok = $true; Pairs = -1; Text = '' }
-    }
-    $pairs = Measure-TemplateListing $r.Text
-    if ($pairs -gt 0) { return [pscustomobject]@{ Ok = $true; Pairs = $pairs; Text = '' } }
-    $script:DockerBlind = $true
-    Write-SetupLog "Docker не бачить шаблонів у $TemplatesDir (dilovod-api:$Version)"
-    return [pscustomobject]@{ Ok = $false; Pairs = 0; Text = (Get-TemplatesBlindText) }
 }
 
 # --- «Перезапустити Docker» (1.4, Дмитрий 06.11) ------------------------------------------------
@@ -1207,9 +1160,9 @@ function Restart-DockerDesktop($Progress) {
 }
 
 function Invoke-DockerRestart([switch]$Ask) {
-    <# The button and the offer after «Docker не бачить шаблонів»: confirm, restart, start dilovod.
+    <# The «Перезапустити Docker» button: confirm, restart, start dilovod.
        Returns $true when dilovod runs afterwards. #>
-    $text = "Перезапустити Docker Desktop?`n`nПанель закриє Docker Desktop, виконає «wsl --shutdown» і запустить Docker знову, потім запустить dilovod. Займе 1–3 хвилини, сайт на цей час недоступний.`n`n«wsl --shutdown» зупиняє й інші системи WSL на цьому комп'ютері, якщо вони є. Дані dilovod (база, документи, шаблони) не зачіпаються."
+    $text = "Перезапустити Docker Desktop?`n`nПанель закриє Docker Desktop, виконає «wsl --shutdown» і запустить Docker знову, потім запустить dilovod. Займе 1–3 хвилини, сайт на цей час недоступний.`n`n«wsl --shutdown» зупиняє й інші системи WSL на цьому комп'ютері, якщо вони є. Дані dilovod (база, налаштування) не зачіпаються."
     if ([System.Windows.Forms.MessageBox]::Show($text, 'dilovod', 'YesNo', 'Question') -ne 'Yes') { return $false }
     $pr = New-Progress 'Перезапуск Docker' @('Закриваємо Docker Desktop', 'wsl --shutdown', 'Запускаємо Docker Desktop', 'Запускаємо dilovod')
     $err = Restart-DockerDesktop $pr
@@ -1222,12 +1175,7 @@ function Invoke-DockerRestart([switch]$Ask) {
 }
 
 function Show-StartError([string]$Err, [string]$Title) {
-    <# A failed start or update; when Docker sees no templates, offer the restart right away #>
-    if ($script:DockerBlind) {
-        $text = "$Err`n`nПерезапустити Docker зараз?"
-        if ([System.Windows.Forms.MessageBox]::Show($text, 'dilovod', 'YesNo', 'Warning') -eq 'Yes') { [void](Invoke-DockerRestart) }
-        return
-    }
+    <# A failed start or update #>
     Show-Message ("${Title}:`n`n" + $Err) 'Warning'
 }
 
@@ -1300,99 +1248,6 @@ function New-Shortcuts([string]$Folder, $Settings) {
 function New-DesktopShortcuts($Settings) {
     New-Shortcuts ([Environment]::GetFolderPath('Desktop')) $Settings
     New-Shortcuts $Root $Settings  # the same two in C:\dilovod: start.cmd itself cannot have an icon
-}
-
-# --- Templates from a folder (1.4.3, Дмитрий 11.11) -----------------------------------------------
-# «Завантажити шаблони з папки…»: pick the folder on a flash drive, dilovod copies the pairs
-# NN_name.docx + NN_name.toml into templates\. A .docx without its .toml is not copied (dilovod
-# would not start); what it replaced is kept until the check passes, so a bad set can be undone.
-
-function Get-TemplatePairs([string[]]$Names) {
-    <# Names of files in a folder -> @{ Pairs (stems with both); NoToml; NoDocx } — case-insensitive #>
-    $docx = @{}; $toml = @{}
-    foreach ($n in @($Names | Where-Object { $_ })) {
-        if ($n -match '^(.+)\.docx$') { $docx[$Matches[1].ToLowerInvariant()] = $Matches[1] }
-        elseif ($n -match '^(.+)\.toml$') { $toml[$Matches[1].ToLowerInvariant()] = $Matches[1] }
-    }
-    $pairs = @($docx.Keys | Where-Object { $toml.ContainsKey($_) } | ForEach-Object { $docx[$_] } | Sort-Object)
-    $noToml = @($docx.Keys | Where-Object { -not $toml.ContainsKey($_) } | ForEach-Object { "$($docx[$_]).docx" } | Sort-Object)
-    $noDocx = @($toml.Keys | Where-Object { -not $docx.ContainsKey($_) } | ForEach-Object { "$($toml[$_]).toml" } | Sort-Object)
-    return @{ Pairs = $pairs; NoToml = $noToml; NoDocx = $noDocx }
-}
-
-function Import-Templates([string]$From) {
-    <# Copies the pairs from $From into templates\. Returns @{ Error; Copied; Skipped; Undo }:
-       Undo — what to put back if the check fails (replaced files saved aside, new ones removed). #>
-    $result = @{ Error = $null; Copied = @(); Skipped = @(); Undo = @() }
-    $names = @(Get-ChildItem -LiteralPath $From -File -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
-    $found = Get-TemplatePairs $names
-    $result.Skipped = @($found.NoToml)
-    if (-not $found.Pairs.Count) {
-        $result.Error = "У папці $From немає пар «шаблон.docx + шаблон.toml»."
-        if ($found.NoToml.Count) { $result.Error += " Без .toml: " + ($found.NoToml -join ', ') + '.' }
-        return $result
-    }
-    if ((Resolve-Path -LiteralPath $From).Path.TrimEnd([char]92) -ieq $TemplatesDir.TrimEnd([char]92)) {
-        $result.Error = 'Це і є папка templates: шаблони вже тут.'
-        return $result
-    }
-    if (-not (Test-Path -LiteralPath $TemplatesDir)) { [void](New-Item -ItemType Directory -Force $TemplatesDir) }
-    $aside = Join-Path $DataDir ("logs/templates-before-" + (Get-Date -Format 'yyyy-MM-dd_HH-mm-ss'))
-    try {
-        foreach ($stem in $found.Pairs) {
-            foreach ($ext in @('.docx', '.toml')) {
-                $name = (Get-ChildItem -LiteralPath $From -File | Where-Object { $_.Name -ieq "$stem$ext" } | Select-Object -First 1).Name
-                $dest = Join-Path $TemplatesDir $name
-                if (Test-Path -LiteralPath $dest) {
-                    if (-not (Test-Path -LiteralPath $aside)) { [void](New-Item -ItemType Directory -Force $aside) }
-                    Copy-Item -LiteralPath $dest -Destination (Join-Path $aside $name) -Force
-                    $result.Undo += [pscustomobject]@{ Path = $dest; Saved = (Join-Path $aside $name) }
-                } else {
-                    $result.Undo += [pscustomobject]@{ Path = $dest; Saved = $null }
-                }
-                Copy-Item -LiteralPath (Join-Path $From $name) -Destination $dest -Force
-                $result.Copied += $name
-            }
-        }
-        Write-SetupLog "Шаблони з $From у ${TemplatesDir}: $($result.Copied -join ', ')$(if ($result.Skipped.Count) { '; без .toml, не скопійовано: ' + ($result.Skipped -join ', ') })"
-    } catch {
-        Undo-TemplateImport $result.Undo
-        $result.Error = "Шаблони не скопійовано: $_"
-        $result.Copied = @()
-        Write-SetupLog $result.Error
-    }
-    return $result
-}
-
-function Undo-TemplateImport($Undo) {
-    <# Puts templates\ back as it was before Import-Templates #>
-    foreach ($u in @($Undo | Where-Object { $_ })) {
-        try {
-            if ($u.Saved) { Copy-Item -LiteralPath $u.Saved -Destination $u.Path -Force }
-            else { Remove-Item -LiteralPath $u.Path -Force -ErrorAction SilentlyContinue }
-        } catch { Write-SetupLog "Не вдалося повернути $($u.Path): $_" }
-    }
-}
-
-function Select-TemplateFolder {
-    <# The folder picker; $null when cancelled #>
-    $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
-    $dlg.Description = 'Папка з шаблонами: файли .docx разом із їхніми .toml (наприклад, на флешці)'
-    $dlg.ShowNewFolderButton = $false
-    if ($dlg.ShowDialog() -eq 'OK') { return $dlg.SelectedPath }
-    return $null
-}
-
-function Format-ImportResult($Result) {
-    $text = "Скопійовано шаблонів: $([math]::Floor($Result.Copied.Count / 2))."
-    if ($Result.Skipped.Count) { $text += "`n`nНе скопійовано — немає .toml: " + ($Result.Skipped -join ', ') + '. Без .toml dilovod не запуститься з таким шаблоном.' }
-    return $text
-}
-
-function Test-Templates {
-    <# @{ Ok; Text } — the same check the API does at start #>
-    $r = Invoke-Compose -Arguments @('exec', '-T', 'api', 'python', '-m', 'dilovod', 'check-templates')
-    return [pscustomobject]@{ Ok = ($r.Code -eq 0); Text = $r.Text }
 }
 
 # === the wizard ============================================================================
@@ -1511,7 +1366,7 @@ function Show-Wizard {
     # --- step 3: settings
     $p3 = New-Object System.Windows.Forms.Panel; $p3.Dock = 'Fill'
     $p3.Controls.Add((New-Label 'Налаштування' 0 0 600 34 $FontTitle))
-    $p3.Controls.Add((New-Label 'Папка даних: налаштування (.env), шаблони, журнал' 0 44 600 22 $FontBold))
+    $p3.Controls.Add((New-Label 'Папка даних: налаштування (.env), журнал, резервні копії' 0 44 600 22 $FontBold))
     $dataBox = New-TextBox 0 70 360
     $dataPick = New-Button 'Змінити…' 370 67 110
     $dataOpen = New-Button 'Відкрити' 490 67 110
@@ -1527,15 +1382,9 @@ function Show-Wizard {
     $p3.Controls.Add((New-Label 'IP-адреса сервера в мережі (DNS немає). Можна вписати свою.' 0 208 600 22 $Font $Muted))
     $portText = New-Label '' 0 240 600 50
     $p3.Controls.Add($portText)
-    $tplText = New-Label '' 0 296 600 50
-    $tplImport = New-Button 'Завантажити шаблони з папки…' 0 352 250 -Primary
-    $tplOpen = New-Button 'Відкрити папку templates' 260 352 210
-    $tplAgain = New-Button 'Перевірити' 480 352 120
-    $p3.Controls.AddRange(@($tplText, $tplImport, $tplOpen, $tplAgain))
-    $tplOpen.Add_Click({ if (-not (Test-Path $TemplatesDir)) { [void](New-Item -ItemType Directory -Force $TemplatesDir) }; Start-Process explorer.exe $TemplatesDir })
     $dataOpen.Add_Click({ if (Test-Path $DataDir) { Start-Process explorer.exe $DataDir } })
     # .env already there (a repair run, or 1.2.1 data left in place): that folder stays, it is
-    # moved only from the panel — switching here would mean a new DB password and no templates
+    # moved only from the panel — switching here would mean a new DB password
     $dataLocked = Test-Path $EnvFile
     if ($dataLocked -or (Get-ChosenDataDir)) { $dataBox.Text = $DataDir } else { $dataBox.Text = Get-DefaultDataDir }
     $dataBox.ReadOnly = $true; $dataPick.Visible = -not $dataLocked
@@ -1545,7 +1394,7 @@ function Show-Wizard {
             else { $dataHint.Text = 'Дані поки в папці версії. Перенести в окрему папку — у панелі, вкладка «Дані».'; $dataHint.ForeColor = $Ink }
             return $true
         }
-        # created on the spot and remembered in data.txt: the templates go straight there
+        # created on the spot and remembered in data.txt
         $problem = Test-DataDirProblem $dataBox.Text
         if ($problem) { $dataHint.Text = $problem; $dataHint.ForeColor = $Red; return $false }
         $path = [System.IO.Path]::GetFullPath($dataBox.Text).TrimEnd([char]92)
@@ -1588,26 +1437,8 @@ function Show-Wizard {
             if ($owner) { $who = "програмою «$owner»" }
             $portText.Text = "Порт 443 зайнятий $who, тому dilovod буде на порту 8443 (адреса з «:8443»). Сторінка сертифіката — порт $certPort."; $portText.ForeColor = $Ink
         }
-        $docx = @(Get-ChildItem -Path $TemplatesDir -Filter '*.docx' -ErrorAction SilentlyContinue)
-        $toml = @(Get-ChildItem -Path $TemplatesDir -Filter '*.toml' -ErrorAction SilentlyContinue)
-        if ($docx.Count -and $toml.Count) {
-            $tplText.Text = "✓ У $($TemplatesDir): шаблонів $($docx.Count), налаштувань $($toml.Count). Повна перевірка — при запуску."; $tplText.ForeColor = $Green
-            Set-Ready $true
-        } else {
-            $tplText.Text = "Шаблонів ще немає. «Завантажити шаблони з папки…» — виберіть папку на флешці з .docx разом із їхніми .toml; без них dilovod не запуститься."; $tplText.ForeColor = $Red
-            Set-Ready $false
-        }
+        Set-Ready $true
     }
-    $tplAgain.Add_Click($checkSettings)
-    $tplImport.Add_Click({
-        # 1.4.3: the templates straight from a flash drive (Дмитрий 11.11)
-        $from = Select-TemplateFolder
-        if (-not $from) { return }
-        $res = Import-Templates $from
-        if ($res.Error) { Show-Error $res.Error 'Шаблони не завантажено' }
-        else { Show-Message (Format-ImportResult $res) }
-        & $checkSettings
-    })
 
     # --- step 4: start
     $p4 = New-Object System.Windows.Forms.Panel; $p4.Dock = 'Fill'
@@ -1833,13 +1664,13 @@ function Show-Panel {
         & $refresh; $relayRestart.Enabled = $true
     })
 
-    # --- Дані: the data folder and the templates in it
+    # --- Дані: the data folder
     $tData.Controls.Add((New-Label 'Папка даних' 16 16 600 24 $FontBold))
     [void](New-CopyField $DataDir 16 48 450 $tData)
     $dataOpen = New-Button 'Відкрити' 594 45 100; $tData.Controls.Add($dataOpen)
     $dataOpen.Add_Click({ Start-Process explorer.exe $DataDir })
     if (Get-ChosenDataDir) {
-        $dataText = 'Тут .env (пароль бази, адреса, порти), шаблони і журнал установки. Її не замінюють при оновленні; папки старих версій можна видаляти. Базу і документи зберігає Docker.'
+        $dataText = 'Тут .env (пароль бази, адреса, порти) і журнал установки. Її не замінюють при оновленні; папки старих версій можна видаляти. Базу і документи зберігає Docker.'
         $dataColor = $Muted
     } else {
         $dataText = 'Дані лежать у папці версії: при кожному оновленні їх довелося б переносити вручну. Натисніть «Перенести дані…» — один раз, далі dilovod сам знаходить папку.'
@@ -1850,7 +1681,7 @@ function Show-Panel {
     $moveButton.Add_Click({
         $default = ''
         if (-not (Get-ChosenDataDir)) { $default = Get-DefaultDataDir }
-        $text = "Скопіюємо .env, шаблони і журнал з $DataDir у нову папку, перевіримо кожен файл і перемкнемо dilovod. Стара папка залишиться як є — видаліть її самі, коли переконаєтеся, що все працює. База і документи (у Docker) не змінюються."
+        $text = "Скопіюємо .env і журнал з $DataDir у нову папку, перевіримо кожен файл і перемкнемо dilovod. Стара папка залишиться як є — видаліть її самі, коли переконаєтеся, що все працює. База і документи (у Docker) не змінюються."
         $to = Show-ChooseDataDir 'Перенести дані' $text $default 'Перенести і перезапустити'
         if (-not $to) { return }
         if ($to -ieq $DataDir -or $to.StartsWith($DataDir + '\', [System.StringComparison]::OrdinalIgnoreCase)) { Show-Message 'Виберіть папку поза поточною папкою даних.' 'Warning'; return }
@@ -1861,58 +1692,9 @@ function Show-Panel {
         $script:NextScreen = 'panel'; $form.Close()
     })
 
-    $tData.Controls.Add((New-Label 'Шаблони документів' 16 196 600 24 $FontBold))
-    $tplStatus = New-Label '«Завантажити з папки…» — вибрати папку з новими .docx і .toml: dilovod скопіює їх і перевірить; не пройшли — повертаються попередні. Або покладіть файли в папку templates самі і натисніть «Оновити шаблони».' 16 226 750 44 $Font $Muted
-    $tplImport = New-Button 'Завантажити з папки…' 16 276 220 -Primary
-    $tplOpen = New-Button 'Відкрити папку шаблонів' 246 276 220
-    $tplUpdate = New-Button 'Оновити шаблони' 476 276 180
-    $tData.Controls.AddRange(@($tplStatus, $tplImport, $tplOpen, $tplUpdate))
-    $script:TemplateUndo = @()  # 1.4.3: what to put back when imported templates fail the check
-    $tplOpen.Add_Click({ if (-not (Test-Path $TemplatesDir)) { [void](New-Item -ItemType Directory -Force $TemplatesDir) }; Start-Process explorer.exe $TemplatesDir })
-    $tplUpdate.Add_Click({
-        $tplUpdate.Enabled = $false; $tplStatus.ForeColor = $Ink; $tplStatus.Text = 'Перевіряємо шаблони…'
-        $pr = New-Progress 'Оновлення шаблонів' @('Перевіряємо шаблони', 'Перезапускаємо програму')
-        Step-Progress $pr 0 'dilovod читає кожен .docx і .toml з папки templates.'
-        $check = Test-Templates
-        if ($check.Ok) { Step-Progress $pr 1 'Програма перечитує шаблони, до хвилини.' }
-        if (-not $check.Ok) {
-            Close-Progress $pr $false
-            $tplStatus.ForeColor = $Red
-            $back = ''
-            if ($script:TemplateUndo.Count) {
-                Undo-TemplateImport $script:TemplateUndo  # the imported set goes, the previous one is back
-                Write-SetupLog 'Завантажені шаблони не пройшли перевірку: повернуто попередні'
-                $back = "`n`nЗавантажені файли прибрано, у папці templates знову попередні шаблони."
-            }
-            $tplStatus.Text = 'Нові шаблони не прийнято, dilovod працює на попередніх. Подробиці — у вікні.'
-            Show-Message ("Шаблони не пройшли перевірку:`n`n" + $check.Text + $back) 'Warning'
-        } else {
-            $tplStatus.Text = 'Шаблони в порядку. Перезапускаємо програму…'
-            $r = Invoke-Compose -Arguments @('up', '-d', '--wait', '--force-recreate', 'api') -TimeoutSec 300
-            Close-Progress $pr ($r.Code -eq 0)
-            if ($r.Code -eq 0) {
-                $count = ([regex]::Matches($check.Text, '(?m)^OK ')).Count
-                $tplStatus.ForeColor = $Green; $tplStatus.Text = "✓ Шаблонів у роботі: $count. Оновлено $(Get-Date -Format 'dd.MM, HH:mm')."
-            } else {
-                $tplStatus.ForeColor = $Red; $tplStatus.Text = 'Програма не перезапустилась: ' + $r.Text
-            }
-        }
-        $script:TemplateUndo = @()
-        $tplUpdate.Enabled = $true
-    })
-    $tplImport.Add_Click({
-        $from = Select-TemplateFolder
-        if (-not $from) { return }
-        $res = Import-Templates $from
-        if ($res.Error) { Show-Error $res.Error 'Шаблони не завантажено'; return }
-        if ($res.Skipped.Count) { Show-Message (Format-ImportResult $res) 'Warning' }
-        $script:TemplateUndo = @($res.Undo)
-        $tplUpdate.PerformClick()  # check them now, and put the previous ones back if they fail
-    })
-
     # --- Копії (1.2.5; auto\ + manual\ and «Відновити з копії» since 1.4)
     $tCopies.Controls.Add((New-Label 'Резервні копії' 16 16 600 24 $FontBold))
-    $tCopies.Controls.Add((New-Label "Копія — це база, завантажені документи, сертифікат, шаблони і .env. Ручні копії — у $ManualBackupsDir. Щоденні копії і копії бази перед оновленнями dilovod робить сам у $AutoBackupsDir." 16 46 750 44 $Font $Muted))
+    $tCopies.Controls.Add((New-Label "Копія — це база, сертифікат і .env. Ручні копії — у $ManualBackupsDir. Щоденні копії і копії бази перед оновленнями dilovod робить сам у $AutoBackupsDir." 16 46 750 44 $Font $Muted))
     $copyNow = New-Button 'Зробити копію зараз' 16 96 220 -Primary
     $copyOpen = New-Button 'Відкрити папку копій' 246 96 220
     $tCopies.Controls.AddRange(@($copyNow, $copyOpen))
@@ -1932,7 +1714,7 @@ function Show-Panel {
     $restoreList.Location = New-Object System.Drawing.Point(16, 304); $restoreList.Size = New-Object System.Drawing.Size(520, 30)
     $restoreButton = New-Button 'Відновити з копії' 548 302 220
     $tCopies.Controls.AddRange(@($restoreList, $restoreButton))
-    $tCopies.Controls.Add((New-Label 'Усе, що внесли після вибраного моменту, пропаде. Спершу dilovod зробить копію поточного стану — відновлення можна скасувати, відновившись із неї. Ручна і щоденна копії повертають базу і документи, копія перед оновленням — лише базу. Версія програми, сертифікат, .env і шаблони не змінюються.' 16 344 750 66 $Font $Muted))
+    $tCopies.Controls.Add((New-Label 'Усе, що внесли після вибраного моменту, пропаде. Спершу dilovod зробить копію поточного стану — відновлення можна скасувати, відновившись із неї. Копія повертає базу. Версія програми, сертифікат і .env не змінюються.' 16 344 750 66 $Font $Muted))
     $script:RestorePoints = @()
     $showCopies = {
         $last = @(Get-Backups 'copy') | Select-Object -First 1
@@ -1964,7 +1746,7 @@ function Show-Panel {
     $copyOpen.Add_Click({ if (-not (Test-Path -LiteralPath $BackupsDir)) { [void](New-Item -ItemType Directory -Force $BackupsDir) }; Start-Process explorer.exe $BackupsDir })
     $copyNow.Add_Click({
         $copyNow.Enabled = $false
-        $pr = New-Progress 'Резервна копія' @('Зберігаємо базу, документи, сертифікат, шаблони і .env')
+        $pr = New-Progress 'Резервна копія' @('Зберігаємо базу, сертифікат і .env')
         Step-Progress $pr 0 'dilovod працює далі, хвилину-дві.'
         $res = Save-Copy $pr.Detail
         Close-Progress $pr (-not $res.Error)
@@ -1976,7 +1758,7 @@ function Show-Panel {
         if ($restoreList.SelectedIndex -lt 0 -or $restoreList.SelectedIndex -ge $script:RestorePoints.Count) { return }
         $point = $script:RestorePoints[$restoreList.SelectedIndex]
         $what = 'базу і документи'; if ($point.Kind -eq 'dump') { $what = 'лише базу (документи залишаться поточні)' }
-        $text = "Відновити dilovod з копії:`n$($point.Label)?`n`nПовернемо $what. Усе, що внесли після цього моменту (закупівлі, версії, замітки, позначки «не помилка», користувачі), пропаде.`n`nСпершу dilovod зробить копію поточного стану. Версія програми, сертифікат, .env і шаблони не змінюються. dilovod буде недоступний кілька хвилин."
+        $text = "Відновити dilovod з копії:`n$($point.Label)?`n`nПовернемо $what. Усе, що внесли після цього моменту (документи, справи, користувачі), пропаде.`n`nСпершу dilovod зробить копію поточного стану. Версія програми, сертифікат і .env не змінюються. dilovod буде недоступний кілька хвилин."
         if ([System.Windows.Forms.MessageBox]::Show($text, 'dilovod', 'YesNo', 'Warning') -ne 'Yes') { return }
         $restoreButton.Enabled = $false
         $pr = New-Progress 'Відновлення з копії' @('Копія поточного стану', 'Повертаємо базу', 'Повертаємо документи', 'Запускаємо dilovod')
@@ -2008,7 +1790,7 @@ function Show-Panel {
     $tUpdate.Controls.Add($rollbackButton)
     $rollbackButton.Add_Click({
         $when = $rollbackDump.LastWriteTime.ToString('dd.MM.yyyy, HH:mm')
-        $text = "Повернути dilovod $previous і базу, якою вона була перед оновленням ($when)?`n`nУсе, що внесли після $when (закупівлі, версії, позначки «не помилка», користувачі), пропаде. Завантажені файли залишаться на диску, але dilovod їх не покаже.`n`nПеред відкатом dilovod зробить копію поточного стану."
+        $text = "Повернути dilovod $previous і базу, якою вона була перед оновленням ($when)?`n`nУсе, що внесли після $when (документи, справи, користувачі), пропаде.`n`nПеред відкатом dilovod зробить копію поточного стану."
         if ([System.Windows.Forms.MessageBox]::Show($text, 'dilovod', 'YesNo', 'Warning') -ne 'Yes') { return }
         $rollbackButton.Enabled = $false
         $pr = New-Progress "Відкат до $previous" @('Копія поточного стану', 'Повертаємо базу', 'Повертаємо версію і запускаємо')
@@ -2065,11 +1847,11 @@ function Show-Panel {
     $wizardButton = New-Button 'Майстер встановлення' 306 188 250
     $tHelp.Controls.AddRange(@($resetButton, $wizardButton))
     $tHelp.Controls.Add((New-Label 'Скидання пароля також розблоковує обліковий запис і пишеться в журнал аудиту. Майстер — щоб змінити порти або відремонтувати встановлення: налаштування, база і документи збережуться.' 16 230 750 44 $Font $Muted))
-    # 1.4 (Дмитрий 06.11): Docker Desktop stuck, or it does not see the templates folder
+    # 1.4 (Дмитрий 06.11): Docker Desktop stuck
     $tHelp.Controls.Add((New-Label 'Docker' 16 290 600 24 $FontBold))
     $dockerRestart = New-Button 'Перезапустити Docker' 16 322 280
     $tHelp.Controls.Add($dockerRestart)
-    $tHelp.Controls.Add((New-Label 'Коли Docker завис або «не бачить» папку шаблонів (наприклад, диск відкрився після запуску Docker): панель закриє Docker Desktop, виконає wsl --shutdown, запустить Docker і dilovod знову. Дані не зачіпаються.' 16 364 750 44 $Font $Muted))
+    $tHelp.Controls.Add((New-Label 'Коли Docker завис або «не бачить» папку даних (наприклад, диск відкрився після запуску Docker): панель закриє Docker Desktop, виконає wsl --shutdown, запустить Docker і dilovod знову. Дані не зачіпаються.' 16 364 750 44 $Font $Muted))
     $dockerRestart.Add_Click({ $dockerRestart.Enabled = $false; [void](Invoke-DockerRestart); & $refresh; $dockerRestart.Enabled = $true })
     $wizardButton.Add_Click({
         $answer = [System.Windows.Forms.MessageBox]::Show('Відкрити майстер встановлення? Налаштування, база і документи збережуться; можна змінити адресу і порти або відремонтувати встановлення.', 'dilovod', 'YesNo', 'Question')
@@ -2111,14 +1893,6 @@ function Show-Panel {
     })
     $updateButton.Add_Click({
         $updateButton.Enabled = $false
-        # 1.4: the new version stops without templates, after it has already changed the database.
-        # Look with Docker's eyes first; nothing is changed when it sees none (BitLocker, 06.11).
-        $seen = Test-TemplatesInDocker $installed
-        if (-not $seen.Ok) {
-            Write-SetupLog "Оновлення до $package не почато: Docker не бачить шаблонів"
-            Show-StartError ("Оновлення не почато, нічого не змінено (dilovod працює на $installed).`n`n" + $seen.Text) 'Оновлення не почато'
-            $updateButton.Enabled = $true; & $refresh; return
-        }
         $pr = New-Progress "Оновлення до $package" @('Зберігаємо копію бази', 'Завантажуємо нові образи з папки images', 'Записуємо нову версію в .env', 'Запускаємо dilovod')
         Step-Progress $pr 0 'Для «Відкотити оновлення». Без копії оновлення не почнеться.'
         # 1.2.5: the new version migrates the database, so without this dump there is no way back
@@ -2154,11 +1928,11 @@ function Show-Panel {
     $saveLogs.Add_Click({ Save-DeveloperLogs; })
     $resetButton.Add_Click({ Show-ResetPassword })
     $reloadButton.Add_Click({
-        $answer = [System.Windows.Forms.MessageBox]::Show('Зупинити dilovod, видалити образи з Docker і завантажити їх знову з папки images? База, документи і шаблони не зміняться.', 'dilovod', 'YesNo', 'Question')
+        $answer = [System.Windows.Forms.MessageBox]::Show('Зупинити dilovod, видалити образи з Docker і завантажити їх знову з папки images? База і налаштування не зміняться.', 'dilovod', 'YesNo', 'Question')
         if ($answer -ne 'Yes') { return }
         $reloadButton.Enabled = $false
         $pr = New-Progress 'Перезавантаження образів' @('Зупиняємо dilovod', 'Видаляємо образи з Docker', 'Завантажуємо образи з папки images', 'Запускаємо dilovod')
-        Step-Progress $pr 0 'База, документи і шаблони не зачіпаються.'
+        Step-Progress $pr 0 'База і налаштування не зачіпаються.'
         [void](Invoke-Compose -Arguments @('down'))
         Step-Progress $pr 1
         $v = (Read-Settings)['DILOVOD_VERSION']
@@ -2335,7 +2109,7 @@ function Get-FolderVersion([string]$Folder) {
 
 function Test-VersionFolder([string]$Path, [string]$Data, [string]$App) {
     <# A folder dilovod may delete: an unpacked version (start.ps1, compose.yaml, images\version.txt)
-       with nothing of the person's in it — no .env, templates\ or backups\ (1.2.1 kept those
+       with nothing of the person's in it — no .env or backups\ (1.2.1 kept those
        there) — and not the data folder, the program folder or anything holding them. #>
     if (-not $Path -or -not (Test-Path -LiteralPath $Path -PathType Container)) { return $false }
     $full = [System.IO.Path]::GetFullPath($Path).TrimEnd([char]92, [char]47)
@@ -2347,7 +2121,7 @@ function Test-VersionFolder([string]$Path, [string]$Data, [string]$App) {
     foreach ($need in @('start.ps1', 'compose.yaml', 'images/version.txt')) {
         if (-not (Test-Path -LiteralPath (Join-Path $full $need))) { return $false }
     }
-    foreach ($mine in @('.env', 'templates', 'backups')) {
+    foreach ($mine in @('.env', 'backups')) {
         if (Test-Path -LiteralPath (Join-Path $full $mine)) { return $false }
     }
     return $true
@@ -2464,7 +2238,7 @@ try { Get-ChildItem -Path $Root -Recurse -File -ErrorAction SilentlyContinue | U
 
 function Get-OtherFolder {
     <# All copies share the Docker project name «dilovod», so starting from a second folder
-       silently takes over the running dilovod with that folder's templates and .env.
+       silently takes over the running dilovod with that folder's .env.
        Returns the folder dilovod runs from, if it is not this one. #>
     $r = Invoke-Docker -Arguments @('ps', '-a', '--filter', 'label=com.docker.compose.project=dilovod', '--format', '{{.Label "com.docker.compose.project.working_dir"}}') -TimeoutSec 30
     if ($r.Code -ne 0) { return $null }  # Docker is not running: the wizard checks it anyway
@@ -2483,9 +2257,9 @@ $script:OldRunFolder = $other  # 1.4.2: the version folder dilovod ran from befo
 $chosen = Get-ChosenDataDir
 
 if ($chosen -and -not (Test-Path $chosen)) {
-    # never recreated silently: an empty new folder would mean a new database password and no templates
+    # never recreated silently: an empty new folder would mean a new database password
     Write-SetupLog "Папку даних не знайдено: $chosen"
-    $text = "Папку даних не знайдено:`n$chosen`n`nТам налаштування dilovod (.env) і шаблони. Якщо диск від'єднано або перейменовано — поверніть його і запустіть start.cmd ще раз.`n`n«Так» — вибрати іншу папку в майстрі: налаштування доведеться задати заново, база і документи в Docker збережуться.`n«Ні» — вийти."
+    $text = "Папку даних не знайдено:`n$chosen`n`nТам налаштування dilovod (.env). Якщо диск від'єднано або перейменовано — поверніть його і запустіть start.cmd ще раз.`n`n«Так» — вибрати іншу папку в майстрі: налаштування доведеться задати заново, база і документи в Docker збережуться.`n«Ні» — вийти."
     if ([System.Windows.Forms.MessageBox]::Show($text, 'dilovod', 'YesNo', 'Warning') -ne 'Yes') { exit }
     Remove-Item -LiteralPath $DataPointer -Force -ErrorAction SilentlyContinue
     Set-DataDir $Root
@@ -2494,13 +2268,13 @@ if ($chosen -and -not (Test-Path $chosen)) {
 }
 
 if (-not $chosen) {
-    # 1.2.1 and older kept .env and templates in a version folder: this one, or the one dilovod runs from
+    # 1.2.1 and older kept .env in a version folder: this one, or the one dilovod runs from
     $source = $null
     if (Test-Path (Join-Path $Root '.env')) { $source = $Root }
     elseif ($other -and (Test-Path (Join-Path $other '.env'))) { $source = $other }
     if ($source) {
         Set-DataDir $source
-        $text = "Налаштування і шаблони dilovod лежать у папці версії:`n$source`n`nТепер вони живуть в окремій папці даних, і при оновленні їх не треба переносити. Скопіюємо .env, шаблони і журнал, перевіримо кожен файл. Стара папка не зміниться."
+        $text = "Налаштування dilovod лежать у папці версії:`n$source`n`nТепер вони живуть в окремій папці даних, і при оновленні їх не треба переносити. Скопіюємо .env і журнал, перевіримо кожен файл. Стара папка не зміниться."
         $to = Show-ChooseDataDir 'Окрема папка даних' $text (Get-DefaultDataDir) 'Перенести'
         if ($to) {
             $err = Move-DataTo $source $to
@@ -2512,9 +2286,9 @@ if (-not $chosen) {
 }
 
 if ($other -and -not (Get-ChosenDataDir) -and $DataDir -ieq $Root) {
-    # two old-style folders, each with its own .env and templates: starting here takes over
+    # two old-style folders, each with its own .env: starting here takes over
     Write-SetupLog "dilovod уже запущено з іншої папки: $other"
-    $text = "dilovod уже працює з іншої папки:`n$other`n`nЯкщо продовжити тут, dilovod перезапуститься з цієї папки: з її шаблонами і налаштуваннями (.env). База і документи ті самі.`n`nПродовжити тут?"
+    $text = "dilovod уже працює з іншої папки:`n$other`n`nЯкщо продовжити тут, dilovod перезапуститься з цієї папки: з її налаштуваннями (.env). База і документи ті самі.`n`nПродовжити тут?"
     if ([System.Windows.Forms.MessageBox]::Show($text, 'dilovod', 'YesNo', 'Warning') -ne 'Yes') { exit }
 }
 

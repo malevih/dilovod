@@ -1,6 +1,5 @@
 # dilovod on the server (ADR-0016): Windows + Docker Desktop (WSL2), closed network.
 # Started and updated by start.ps1 (wizard, then control panel). By hand, in the version folder:
-#   set TEMPLATES_DIR=D:/dilovod-data/templates
 #   docker compose --env-file D:\dilovod-data\.env up -d
 #
 # Images come as files (docker load), the server never pulls from the internet,
@@ -38,10 +37,6 @@ services:
     volumes:
       - storage:/data/storage
       - logs:/data/logs  # dilovod.log, rotated: «Зберегти журнал для розробника» copies it
-      # The unit's templates: .docx + .toml side by side in the DATA folder (1.2.2), read-only.
-      # start.ps1 sets TEMPLATES_DIR (D:/dilovod-data/templates); ./templates for 1.2.1 and older.
-      # Outside the image on purpose: edit the folder, «Оновити шаблони» restarts the API.
-      - ${TEMPLATES_DIR:-./templates}:/srv/templates:ro
       # 1.7.0: <data>\status\status.json — copies and disk for «Адміністрування» → «Сервер».
       # The panel overwrites it every 10 minutes (start.ps1, Write-Status); read-only here.
       - ${STATUS_DIR:-./status}:/srv/status:ro

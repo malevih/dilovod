@@ -43,11 +43,6 @@ on a local disk (Docker does not mount `\\server\share`). A folder named in `dat
 **Documents themselves are never stored**: dilovod keeps only the records about them
 (№, dates, розпис, результат, справа).
 
-Left over from ProCheck, to be removed (30.12): `start.ps1` still has the `templates\` folder, the
-«Завантажити шаблони з папки…» button and the templates check, and `compose.yaml` still mounts
-`TEMPLATES_DIR`. dilovod has no templates; until they are removed, ignore what the wizard says
-about them.
-
 ## On a developer's machine
 
 | What | Where | Set in |
