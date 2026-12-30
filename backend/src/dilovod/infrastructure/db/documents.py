@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from sqlalchemy import delete, exists, or_, select
+from sqlalchemy import Select, delete, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from dilovod.domain.audit import Actor, Role
-from dilovod.domain.documents import DocKind, Document, Fields, Person
+from dilovod.domain.documents import DocKind, Document, Fields, Person, Review
 from dilovod.domain.errors import InputError
 from dilovod.domain.users import short_name
 from dilovod.infrastructure.db.models import DocumentAddresseeRow, DocumentRow, UserRow
@@ -40,6 +40,7 @@ class Documents:
             doc_date=document.doc_date,
             super_deadline=document.super_deadline,
             resolution_id=document.resolution_id,
+            urgent=document.urgent,
             addressees=[
                 DocumentAddresseeRow(user_id=p.id, as_chief=p.role is Role.CHIEF)
                 for p in document.addressees
@@ -63,31 +64,52 @@ class Documents:
         self._write(row, document)
 
     def visible(self, actor: Actor, *, mine: bool = False, query: str = "") -> list[Document]:
-        """The same people as ``rules.sees``, in SQL. Newest first."""
-        me = actor.user_id
-        stmt = select(DocumentRow).options(
-            selectinload(DocumentRow.addressees).selectinload(DocumentAddresseeRow.user),
-            selectinload(DocumentRow.chief),
-            selectinload(DocumentRow.executor),
-        )
-        if mine:
-            stmt = stmt.where(DocumentRow.executor_id == me)
-        elif actor.role not in (Role.SUPERCHIEF, Role.ADMIN):
-            chief_of = exists().where(
-                DocumentAddresseeRow.document_id == DocumentRow.id,
-                DocumentAddresseeRow.user_id == me,
-                DocumentAddresseeRow.as_chief,
-            )
-            prepared = DocumentRow.kind == DocKind.PREPARED
-            ways = [DocumentRow.executor_id == me, prepared & (DocumentRow.chief_id == me)]
-            if actor.role is Role.CHIEF:  # one who stopped being a начальник sees no more
-                ways.append((DocumentRow.kind == DocKind.INCOMING) & chief_of)
-            stmt = stmt.where(or_(*ways))
+        """The same people as ``rules.sees``, in SQL. Open urgent ones first, then newest."""
+        stmt = _scope(_documents(), actor, mine=mine)
         if words := query.strip():
             like = f"%{_escape(words)}%"
             stmt = stmt.where(or_(DocumentRow.number.ilike(like), DocumentRow.summary.ilike(like)))
-        stmt = stmt.order_by(DocumentRow.doc_date.desc(), DocumentRow.id.desc()).limit(LIST_LIMIT)
+        open_urgent = DocumentRow.urgent & (DocumentRow.review != Review.APPROVED)
+        stmt = stmt.order_by(
+            open_urgent.desc(), DocumentRow.doc_date.desc(), DocumentRow.id.desc()
+        ).limit(LIST_LIMIT)
         return [_document(row) for row in self.session.scalars(stmt)]
+
+    def due(self, actor: Actor, start: date, end: date) -> list[Document]:
+        """«Календар» (stages4-7.md, rules 5–6): incoming ones not closed, due in [start, end]."""
+        due = func.coalesce(DocumentRow.dept_deadline, DocumentRow.super_deadline)
+        stmt = _scope(_documents(), actor).where(
+            DocumentRow.kind == DocKind.INCOMING,
+            DocumentRow.review != Review.APPROVED,
+            due.between(start, end),
+        )
+        return [_document(row) for row in self.session.scalars(stmt.order_by(due, DocumentRow.id))]
+
+    def dated(self, actor: Actor, start: date, end: date) -> list[Document]:
+        """Everything he sees dated in [start, end], without a limit: «Статистика» counts it all."""
+        stmt = _scope(_documents(), actor).where(DocumentRow.doc_date.between(start, end))
+        return [_document(row) for row in self.session.scalars(stmt.order_by(DocumentRow.doc_date))]
+
+    def department(self, chief_id: int | None) -> list[Document]:
+        """«Звірка»: the відділ of the начальник — what he leads and what his people do; None: all.
+        Oldest first: the order of the журнал."""
+        stmt = _documents()
+        if chief_id is not None:
+            people = select(UserRow.id).where(UserRow.chief_id == chief_id)
+            led = exists().where(
+                DocumentAddresseeRow.document_id == DocumentRow.id,
+                DocumentAddresseeRow.user_id == chief_id,
+                DocumentAddresseeRow.as_chief,
+            )
+            stmt = stmt.where(
+                or_(
+                    led,
+                    DocumentRow.chief_id == chief_id,
+                    DocumentRow.executor_id == chief_id,
+                    DocumentRow.executor_id.in_(people),
+                )
+            )
+        return [_document(row) for row in self.session.scalars(stmt.order_by(DocumentRow.id))]
 
     def person(self, user_id: int) -> Person | None:
         user = self.session.get(UserRow, user_id)
@@ -140,6 +162,34 @@ class Documents:
         row.prepared_id = document.fields.prepared_id
         row.note = document.note
         row.done_at = document.done_at
+        row.urgent = document.urgent
+
+
+def _documents() -> Select[DocumentRow]:
+    return select(DocumentRow).options(
+        selectinload(DocumentRow.addressees).selectinload(DocumentAddresseeRow.user),
+        selectinload(DocumentRow.chief),
+        selectinload(DocumentRow.executor),
+    )
+
+
+def _scope(stmt: Select[DocumentRow], actor: Actor, *, mine: bool = False) -> Select[DocumentRow]:
+    """Who sees what: the same people as ``rules.sees``, in SQL."""
+    me = actor.user_id
+    if mine:
+        return stmt.where(DocumentRow.executor_id == me)
+    if actor.role in (Role.SUPERCHIEF, Role.ADMIN):
+        return stmt
+    chief_of = exists().where(
+        DocumentAddresseeRow.document_id == DocumentRow.id,
+        DocumentAddresseeRow.user_id == me,
+        DocumentAddresseeRow.as_chief,
+    )
+    prepared = DocumentRow.kind == DocKind.PREPARED
+    ways = [DocumentRow.executor_id == me, prepared & (DocumentRow.chief_id == me)]
+    if actor.role is Role.CHIEF:  # one who stopped being a начальник sees no more
+        ways.append((DocumentRow.kind == DocKind.INCOMING) & chief_of)
+    return stmt.where(or_(*ways))
 
 
 def snapshot(document: Document) -> dict[str, object]:
@@ -187,6 +237,7 @@ def _document(row: DocumentRow) -> Document:
         done_at=row.done_at,
         kind=row.kind,
         resolution_id=row.resolution_id,
+        urgent=row.urgent,
     )
 
 

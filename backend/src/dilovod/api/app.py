@@ -27,6 +27,7 @@ from dilovod.api import (
     office,
     profile,
     proposals,
+    reports,
     users,
 )
 from dilovod.api import sessions as login_sessions
@@ -41,6 +42,7 @@ from dilovod.application.documents import DocumentFlow
 from dilovod.application.error_journal import ErrorJournal
 from dilovod.application.profile import Profile
 from dilovod.application.proposals import ProposalBox
+from dilovod.application.reconcile import Reconciliation
 from dilovod.application.sessions import Sessions
 from dilovod.application.undo import Undo
 from dilovod.application.users import Users
@@ -81,6 +83,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.documents = DocumentFlow(sessions)
     app.state.cases = CaseBook(sessions)
     app.state.undo = Undo(sessions)
+    app.state.reconciliation = Reconciliation(sessions)
     app.state.settings = settings
     observability.install(app)
     logging.getLogger("dilovod").info(f"dilovod {VERSION} started")
@@ -95,6 +98,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(dictionaries.router)
     app.include_router(documents.router)
     app.include_router(office.router)
+    app.include_router(reports.router)
     return app
 
 

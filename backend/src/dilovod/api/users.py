@@ -36,6 +36,11 @@ class ChiefIn(BaseModel):
     chief_id: int | None
 
 
+class ReconcileIn(BaseModel):
+    everything: bool = False
+    chief_id: int | None = None  # the відділ of this начальник; neither: no «Звірка»
+
+
 class PasswordIn(BaseModel):
     password: str = Field(min_length=1, max_length=200)
 
@@ -54,6 +59,8 @@ class UserRowOut(BaseModel):
     blocked: bool
     blocked_at: datetime | None
     chief_id: int | None
+    reconcile_all: bool
+    reconcile_chief_id: int | None
 
     @classmethod
     def of(cls, u: UserRecord) -> UserRowOut:
@@ -71,6 +78,8 @@ class UserRowOut(BaseModel):
             blocked=u.blocked_at is not None,
             blocked_at=u.blocked_at,
             chief_id=u.chief_id,
+            reconcile_all=u.reconcile_all,
+            reconcile_chief_id=u.reconcile_chief_id,
         )
 
 
@@ -106,6 +115,15 @@ def change_user(
         user_id, body.last_name, body.first_name, Role(body.role), actor, body.rank
     )
     return UserRowOut.of(user)
+
+
+@router.put("/{user_id}/reconcile")
+def set_reconcile(
+    user_id: int, body: ReconcileIn, actor: AdminActor, request: Request
+) -> UserRowOut:
+    return UserRowOut.of(
+        _users(request).set_reconcile(user_id, body.everything, body.chief_id, actor)
+    )
 
 
 @router.put("/{user_id}/chief")
