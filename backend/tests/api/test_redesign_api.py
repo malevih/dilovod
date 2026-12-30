@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import datetime, timedelta
 from io import BytesIO
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from office import Office
 from openpyxl import load_workbook
 from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 
-TODAY = date.today()
+TODAY = datetime.now(ZoneInfo("Europe/Kyiv")).date()  # the office's day, wherever the tests run
 
 
 def _register(office: Office, *people: str, number: str = "214", due: int = 30, **more: Any) -> int:

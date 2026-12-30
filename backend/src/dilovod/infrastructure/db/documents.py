@@ -280,6 +280,10 @@ class Documents:
         )
         return [_person(u) for u in rows]
 
+    def today(self) -> date:
+        """The office's day: the server's clock is in UTC, two or three hours behind."""
+        return self.session.execute(select(TODAY)).scalar_one()
+
     def superchiefs(self) -> set[int]:
         return set(
             self.session.scalars(

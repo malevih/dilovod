@@ -101,8 +101,9 @@ class DocumentFlow:
             raise ForbiddenError("Статистику бачать начальники.")
         with transaction(self.sessions) as session:
             found = Documents(session).dated(actor, start, end)
+            today = Documents(session).today()
             items = Dictionaries(session).items(Kind.RESULT, with_inactive=True)
-        return report(found, date.today()), found, {i.id: i.name for i in items}
+        return report(found, today), found, {i.id: i.name for i in items}
 
     def people(self, actor: Actor) -> list[tuple[Person, int]]:
         """Whom one can pick, and to those who give out work — how much each already has."""
