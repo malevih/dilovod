@@ -1,4 +1,5 @@
-"""An incoming document: who may do what with it and when (docs/contracts/two-chiefs.md).
+"""A document — incoming or prepared: who may do what with it and when
+(docs/contracts/two-chiefs.md, docs/contracts/prepared-and-cases.md).
 
 Every action takes the document as it is and returns it as it becomes, or refuses:
 ``ConflictError`` — not in this state any more, ``ForbiddenError`` — not this person,
@@ -18,8 +19,15 @@ MAX_NOTE = 3000
 MAX_SUMMARY = 3000
 MAX_COPY_NUMBER = 32
 MAX_SHEETS = 99_999
+MAX_NUMBER = 64
+PREPARED_PREFIX = "13/"
 
 _OVERSEERS = (Role.SUPERCHIEF, Role.ADMIN)  # see everything, may do what the leading chief may
+
+
+class DocKind(StrEnum):
+    INCOMING = "incoming"  # вхідний: registered by the суперначальник
+    PREPARED = "prepared"  # підготовлений: made by an employee, a record without review
 
 
 class Review(StrEnum):
@@ -33,6 +41,7 @@ class State(StrEnum):
     WORK = "work"
     REVIEW = "review"
     CLOSED = "closed"
+    PREPARED = "prepared"
 
     @property
     def label(self) -> str:
@@ -41,6 +50,7 @@ class State(StrEnum):
             State.WORK: "В роботі",
             State.REVIEW: "На перевірці",
             State.CLOSED: "Закрито",
+            State.PREPARED: "Підготовлено",
         }[self]
 
 
@@ -60,6 +70,8 @@ class Fields:
     summary: str = ""  # стислий зміст
     copy_number: str = ""  # № примірника
     sheets: int | None = None  # аркуші
+    result_id: int | None = None  # результат (incoming only)
+    prepared_id: int | None = None  # the підготовлений made for it («Створено документ»)
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,9 +89,13 @@ class Document:
     fields: Fields = Fields()
     note: str = ""  # the last зауваження or причина; earlier ones are in the audit log
     done_at: datetime | None = None
+    kind: DocKind = DocKind.INCOMING
+    resolution_id: int | None = None
 
     @property
     def state(self) -> State:
+        if self.kind is DocKind.PREPARED:
+            return State.PREPARED
         if self.executor is None:
             return State.UNASSIGNED
         return {
@@ -90,17 +106,120 @@ class Document:
 
     @property
     def leader(self) -> Person | None:
-        """``chief``, unless he is no longer a начальник: then any other of the розпис may act."""
+        """``chief``, unless he is no longer a начальник: then any other of the розпис may act.
+        A prepared one has no розпис: its начальник is the one the author chose."""
+        if self.kind is DocKind.PREPARED:
+            return self.chief
         return self.chief if self.chief in self.chiefs else None
 
 
 def sees(document: Document, actor: Actor) -> bool:
     executor = document.executor
-    return (
-        actor.role in _OVERSEERS
-        or _chief(document, actor.user_id) is not None
-        or (executor is not None and executor.id == actor.user_id)
+    if actor.role in _OVERSEERS or (executor is not None and executor.id == actor.user_id):
+        return True
+    if document.kind is DocKind.PREPARED:  # the author and the начальник he chose
+        return document.chief is not None and document.chief.id == actor.user_id
+    return _chief(document, actor.user_id) is not None
+
+
+def register(
+    actor: Actor,
+    number: str,
+    doc_date: date,
+    resolution_id: int | None,
+    super_deadline: date,
+    addressees: tuple[Person, ...],
+) -> Document:
+    """A new incoming document: only what the суперначальник writes. The розпис: начальники, or
+    exactly one співробітник, who is then the executor at once."""
+    if actor.role not in _OVERSEERS:
+        raise ForbiddenError("Реєструє вхідні суперначальник.")
+    number = _text(number, "№", MAX_NUMBER)
+    if not number:
+        raise InputError("Впишіть № документа.")
+    if super_deadline < doc_date:
+        raise InputError("Строк не може бути раніше за дату документа.")
+    if not addressees:
+        raise InputError("Оберіть, кому розписати документ.")
+    if len({p.id for p in addressees}) != len(addressees):
+        raise InputError("Людина двічі в розписі.")
+    for person in addressees:
+        if person.blocked:
+            raise InputError(f"{person.name}: обліковий запис заблоковано.")
+    roles = {p.role for p in addressees}
+    if roles == {Role.CHIEF}:
+        chiefs, executor = addressees, None
+    elif roles == {Role.USER} and len(addressees) == 1:
+        chiefs, executor = (), addressees[0]
+    else:
+        raise InputError("Розпис: один чи кілька начальників або рівно один співробітник.")
+    return Document(
+        id=0,
+        number=number,
+        doc_date=doc_date,
+        super_deadline=super_deadline,
+        addressees=addressees,
+        chiefs=chiefs,
+        executor=executor,
+        resolution_id=resolution_id,
     )
+
+
+def prepared_number(value: str) -> str:
+    """«412» or «13/412» → «13/412»: the prefix is the system's, the rest is from the РСВ."""
+    value = _text(value, "№", MAX_NUMBER - len(PREPARED_PREFIX))
+    value = value.removeprefix(PREPARED_PREFIX).strip()
+    if not value or " " in value:
+        raise InputError("Впишіть номер з журналу РСВ — те, що після «13/».")
+    return PREPARED_PREFIX + value
+
+
+def create_prepared(
+    actor: Actor, author: Person, number: str, doc_date: date, chief: Person, fields: Fields
+) -> Document:
+    """A підготовлений. A начальник who makes one is his own начальник."""
+    if author.id != actor.user_id or author.role not in (Role.USER, Role.CHIEF):
+        raise ForbiddenError("Підготовлені створюють співробітники і начальники.")
+    if author.role is Role.CHIEF:
+        chief = author
+    _check_chief(chief)
+    document = Document(
+        id=0,
+        number=prepared_number(number),
+        doc_date=doc_date,
+        super_deadline=doc_date,  # no deadline: a record; the column is required
+        addressees=(),
+        chief=chief,
+        executor=author,
+        review=Review.APPROVED,
+        kind=DocKind.PREPARED,
+    )
+    return replace(document, fields=_checked_fields(fields, prepared=True))
+
+
+def edit_prepared(
+    document: Document, actor: Actor, doc_date: date, chief: Person, fields: Fields
+) -> Document:
+    """The author changes his record; the суперначальник and the admin may too."""
+    if document.kind is not DocKind.PREPARED:
+        raise ConflictError("Це не підготовлений документ.")
+    author = document.executor
+    if actor.role not in _OVERSEERS and (author is None or author.id != actor.user_id):
+        raise ForbiddenError("Змінює підготовлений лише його автор.")
+    if author is not None and author.role is Role.CHIEF:
+        chief = author
+    if chief != document.chief:
+        _check_chief(chief)
+    return replace(
+        document, doc_date=doc_date, chief=chief, fields=_checked_fields(fields, prepared=True)
+    )
+
+
+def _check_chief(chief: Person) -> None:
+    if chief.role is not Role.CHIEF:
+        raise InputError("Оберіть начальника зі списку начальників.")
+    if chief.blocked:
+        raise InputError(f"{chief.name}: обліковий запис заблоковано.")
 
 
 def assign(
@@ -131,15 +250,18 @@ def fill(document: Document, actor: Actor, fields: Fields) -> Document:
     """The whole form as the executor saved it: what he emptied becomes empty."""
     _require_state(document, State.WORK)
     _executes(document, actor)
+    return replace(document, fields=_checked_fields(fields, prepared=False))
+
+
+def _checked_fields(fields: Fields, *, prepared: bool) -> Fields:
     if fields.sheets is not None and not 1 <= fields.sheets <= MAX_SHEETS:
         raise InputError(f"Аркушів: від 1 до {MAX_SHEETS}.")
+    if prepared and (fields.result_id is not None or fields.prepared_id is not None):
+        raise InputError("У підготовленого немає результату.")
     return replace(
-        document,
-        fields=replace(
-            fields,
-            summary=_text(fields.summary, "зміст", MAX_SUMMARY),
-            copy_number=_text(fields.copy_number, "номер примірника", MAX_COPY_NUMBER),
-        ),
+        fields,
+        summary=_text(fields.summary, "зміст", MAX_SUMMARY),
+        copy_number=_text(fields.copy_number, "номер примірника", MAX_COPY_NUMBER),
     )
 
 

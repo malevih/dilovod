@@ -28,8 +28,9 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy.types import DateTime
 
 from dilovod.domain.audit import AuditAction, Role
+from dilovod.domain.cases import Location
 from dilovod.domain.dictionaries import Kind
-from dilovod.domain.documents import Review
+from dilovod.domain.documents import DocKind, Review
 from dilovod.domain.error_events import ErrorKind
 from dilovod.domain.proposals import ProposalStatus
 
@@ -74,6 +75,8 @@ class UserRow(Base):
     rank: Mapped[str | None] = mapped_column(String(32))  # 1.8: «капітан»; None: не вказано
     created_at: Mapped[datetime] = _now()
     blocked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # None: active
+    # his начальник: whose підлеглий he is (prepared-and-cases, rule 1)
+    chief_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
 
 
 class SessionRow(Base):
@@ -226,6 +229,12 @@ class DocumentRow(Base):
     note: Mapped[str] = mapped_column(Text, server_default="")
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _now()
+    kind: Mapped[DocKind] = mapped_column(
+        _enum(DocKind, "doc_kind"), server_default=DocKind.INCOMING.value
+    )
+    resolution_id: Mapped[int | None] = mapped_column(ForeignKey("dictionary_items.id"))
+    result_id: Mapped[int | None] = mapped_column(ForeignKey("dictionary_items.id"))
+    prepared_id: Mapped[int | None] = mapped_column(ForeignKey("documents.id"))
 
     chief: Mapped[UserRow | None] = relationship(foreign_keys=chief_id)
     executor: Mapped[UserRow | None] = relationship(foreign_keys=executor_id)
@@ -247,3 +256,51 @@ class DocumentAddresseeRow(Base):
     as_chief: Mapped[bool] = mapped_column(Boolean)
 
     user: Mapped[UserRow] = relationship()
+
+
+# 13/412 once among the prepared ones; incoming numbers repeat (senders differ)
+Index(
+    "uq_documents_prepared_number",
+    func.lower(DocumentRow.number),
+    unique=True,
+    postgresql_where=DocumentRow.kind == DocKind.PREPARED,
+)
+
+
+class CaseRow(Base):
+    """A справа: what documents are filed in."""
+
+    __tablename__ = "cases"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    number: Mapped[str] = mapped_column(String(64, collation="uk_numeric"))
+    title: Mapped[str] = mapped_column(String(300), server_default="")
+    classification_id: Mapped[int | None] = mapped_column(ForeignKey("dictionary_items.id"))
+    responsible_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[datetime] = _now()
+
+    responsible: Mapped[UserRow] = relationship()
+
+
+Index("uq_cases_number", func.lower(CaseRow.number), unique=True)
+
+
+class FilingRow(Base):
+    """A document in a справа; one справа per document."""
+
+    __tablename__ = "filings"
+    __table_args__ = (CheckConstraint("volume > 0", name="volume"),)
+
+    document_id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True
+    )
+    case_id: Mapped[int] = mapped_column(ForeignKey("cases.id"), index=True)
+    added_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    volume: Mapped[int | None] = mapped_column(Integer)
+    sheets: Mapped[str] = mapped_column(String(32), server_default="")
+    location: Mapped[Location] = mapped_column(
+        _enum(Location, "location"), server_default=Location.IN_CASE.value
+    )
+
+    case: Mapped[CaseRow] = relationship()

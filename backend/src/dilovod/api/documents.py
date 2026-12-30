@@ -10,7 +10,9 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
 from dilovod.api.deps import CurrentActor
+from dilovod.application.cases import CaseBook
 from dilovod.application.documents import DocumentFlow
+from dilovod.domain.cases import Case, Filing
 from dilovod.domain.documents import Document, Fields, Person
 
 router = APIRouter(prefix="/api/documents/{document_id}", tags=["documents"])
@@ -27,8 +29,33 @@ class PersonOut(BaseModel):
         return cls(id=person.id, name=person.name)
 
 
+class FilingOut(BaseModel):
+    case_id: int
+    case_number: str
+    case_title: str
+    responsible: PersonOut
+    volume: int | None  # None: «—», the відповідальний has not filled it
+    sheets: str
+    location: str
+    location_label: str
+
+    @classmethod
+    def of(cls, filing: Filing, case: Case) -> FilingOut:
+        return cls(
+            case_id=case.id,
+            case_number=case.number,
+            case_title=case.title,
+            responsible=PersonOut.of(case.responsible),
+            volume=filing.volume,
+            sheets=filing.sheets,
+            location=filing.location.value,
+            location_label=filing.location.label,
+        )
+
+
 class DocumentOut(BaseModel):
     id: int
+    kind: str  # incoming | prepared
     number: str
     doc_date: date
     super_deadline: date
@@ -44,11 +71,16 @@ class DocumentOut(BaseModel):
     sheets: int | None
     note: str
     done_at: datetime | None
+    resolution_id: int | None
+    result_id: int | None
+    prepared_id: int | None
+    filing: FilingOut | None = None
 
     @classmethod
-    def of(cls, document: Document) -> DocumentOut:
+    def of(cls, document: Document, filed: tuple[Filing, Case] | None = None) -> DocumentOut:
         return cls(
             id=document.id,
+            kind=document.kind.value,
             number=document.number,
             doc_date=document.doc_date,
             super_deadline=document.super_deadline,
@@ -64,6 +96,10 @@ class DocumentOut(BaseModel):
             sheets=document.fields.sheets,
             note=document.note,
             done_at=document.done_at,
+            resolution_id=document.resolution_id,
+            result_id=document.fields.result_id,
+            prepared_id=document.fields.prepared_id,
+            filing=FilingOut.of(*filed) if filed else None,
         )
 
 
@@ -79,6 +115,8 @@ class FieldsIn(BaseModel):
     summary: str
     copy_number: str
     sheets: int | None
+    result_id: Id | None = None
+    prepared_id: Id | None = None
 
 
 class NoteIn(BaseModel):
@@ -90,44 +128,49 @@ def _flow(request: Request) -> DocumentFlow:
     return flow
 
 
+def _out(request: Request, document: Document) -> DocumentOut:
+    book: CaseBook = request.app.state.cases
+    return DocumentOut.of(document, book.filings_of([document.id]).get(document.id))
+
+
 @router.get("")
 def card(document_id: Id, actor: CurrentActor, request: Request) -> DocumentOut:
-    return DocumentOut.of(_flow(request).get(document_id, actor))
+    return _out(request, _flow(request).get(document_id, actor))
 
 
 @router.post("/assign")
 def assign(document_id: Id, body: AssignIn, actor: CurrentActor, request: Request) -> DocumentOut:
     """The first executor; one's own id: «Виконаю сам»."""
     flow = _flow(request)
-    return DocumentOut.of(flow.assign(document_id, actor, body.executor_id, body.dept_deadline))
+    return _out(request, flow.assign(document_id, actor, body.executor_id, body.dept_deadline))
 
 
 @router.post("/reassign")
 def reassign(document_id: Id, body: AssignIn, actor: CurrentActor, request: Request) -> DocumentOut:
     flow = _flow(request)
-    return DocumentOut.of(flow.reassign(document_id, actor, body.executor_id, body.dept_deadline))
+    return _out(request, flow.reassign(document_id, actor, body.executor_id, body.dept_deadline))
 
 
 @router.put("/fields")
 def fill(document_id: Id, body: FieldsIn, actor: CurrentActor, request: Request) -> DocumentOut:
-    return DocumentOut.of(_flow(request).fill(document_id, actor, Fields(**body.model_dump())))
+    return _out(request, _flow(request).fill(document_id, actor, Fields(**body.model_dump())))
 
 
 @router.post("/complete")
 def complete(document_id: Id, actor: CurrentActor, request: Request) -> DocumentOut:
-    return DocumentOut.of(_flow(request).complete(document_id, actor))
+    return _out(request, _flow(request).complete(document_id, actor))
 
 
 @router.post("/approve")
 def approve(document_id: Id, actor: CurrentActor, request: Request) -> DocumentOut:
-    return DocumentOut.of(_flow(request).approve(document_id, actor))
+    return _out(request, _flow(request).approve(document_id, actor))
 
 
 @router.post("/return")
 def send_back(document_id: Id, body: NoteIn, actor: CurrentActor, request: Request) -> DocumentOut:
-    return DocumentOut.of(_flow(request).send_back(document_id, actor, body.text))
+    return _out(request, _flow(request).send_back(document_id, actor, body.text))
 
 
 @router.post("/reopen")
 def reopen(document_id: Id, body: NoteIn, actor: CurrentActor, request: Request) -> DocumentOut:
-    return DocumentOut.of(_flow(request).reopen(document_id, actor, body.text))
+    return _out(request, _flow(request).reopen(document_id, actor, body.text))

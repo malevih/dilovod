@@ -59,6 +59,13 @@ ACTION_LABELS = {
     AuditAction.DOCUMENT_APPROVED: "Перевірив і закрив документ",
     AuditAction.DOCUMENT_RETURNED: "Повернув документ",
     AuditAction.DOCUMENT_REOPENED: "Відкрив документ знову",
+    AuditAction.DOCUMENT_REGISTERED: "Зареєстрував вхідний",
+    AuditAction.PREPARED_CREATED: "Створив підготовлений",
+    AuditAction.PREPARED_CHANGED: "Змінив підготовлений",
+    AuditAction.CASE_CREATED: "Завів справу",
+    AuditAction.CASE_CHANGED: "Змінив відповідального за справу",
+    AuditAction.DOCUMENT_FILED: "Долучив документ до справи",
+    AuditAction.FILING_CHANGED: "Дописав том і аркуші",
     AuditAction.ERRORS_SEEN: "Переглянув помилки програми",
     AuditAction.FAILED_LOGINS_SEEN: "Переглянув невдалі входи",
 }

@@ -24,6 +24,7 @@ from dilovod.api import (
     errors,
     live,
     observability,
+    office,
     profile,
     proposals,
     users,
@@ -34,6 +35,7 @@ from dilovod.api.schemas import AuditEntryOut, LoginIn, UserOut
 from dilovod.api.settings import Settings
 from dilovod.application.audit import AuditLog
 from dilovod.application.auth import Auth, LockedError, LoginError
+from dilovod.application.cases import CaseBook
 from dilovod.application.dictionaries import DictionaryBook
 from dilovod.application.documents import DocumentFlow
 from dilovod.application.error_journal import ErrorJournal
@@ -76,6 +78,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.proposals = ProposalBox(sessions)
     app.state.dictionaries = DictionaryBook(sessions)
     app.state.documents = DocumentFlow(sessions)
+    app.state.cases = CaseBook(sessions)
     app.state.settings = settings
     observability.install(app)
     logging.getLogger("dilovod").info(f"dilovod {VERSION} started")
@@ -89,6 +92,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(profile.router)
     app.include_router(dictionaries.router)
     app.include_router(documents.router)
+    app.include_router(office.router)
     return app
 
 

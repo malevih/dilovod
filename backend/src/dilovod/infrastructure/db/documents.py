@@ -1,14 +1,19 @@
-"""Documents in the database (docs/contracts/two-chiefs.md)."""
+"""Documents in the database (docs/contracts/two-chiefs.md, prepared-and-cases.md)."""
 
 from __future__ import annotations
 
-from sqlalchemy.orm import Session
+from sqlalchemy import exists, or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, selectinload
 
-from dilovod.domain.audit import Role
-from dilovod.domain.documents import Document, Fields, Person
+from dilovod.domain.audit import Actor, Role
+from dilovod.domain.documents import DocKind, Document, Fields, Person
+from dilovod.domain.errors import InputError
 from dilovod.domain.users import short_name
-from dilovod.infrastructure.db.models import DocumentRow, UserRow
+from dilovod.infrastructure.db.models import DocumentAddresseeRow, DocumentRow, UserRow
 from dilovod.infrastructure.db.session import NotFoundError
+
+LIST_LIMIT = 500  # shortcut: no paging yet; a year of documents fits, add paging past that
 
 
 class Documents:
@@ -23,27 +28,88 @@ class Documents:
         )
         if row is None:
             raise NotFoundError(f"document {document_id}")
-        return Document(
-            id=row.id,
-            number=row.number,
-            doc_date=row.doc_date,
-            super_deadline=row.super_deadline,
-            addressees=tuple(_person(a.user) for a in row.addressees),
-            chiefs=tuple(
-                _person(a.user) for a in row.addressees if a.as_chief and a.user.role is Role.CHIEF
-            ),
-            chief=_person(row.chief) if row.chief else None,
-            executor=_person(row.executor) if row.executor else None,
-            dept_deadline=row.dept_deadline,
-            review=row.review,
-            fields=Fields(row.classification_id, row.summary, row.copy_number, row.sheets),
-            note=row.note,
-            done_at=row.done_at,
+        return _document(row)
+
+    def add(self, document: Document) -> Document:
+        """A new row with its розпис; the id comes back in the returned document."""
+        row = DocumentRow(
+            kind=document.kind,
+            number=document.number,
+            doc_date=document.doc_date,
+            super_deadline=document.super_deadline,
+            resolution_id=document.resolution_id,
+            addressees=[
+                DocumentAddresseeRow(user_id=p.id, as_chief=p.role is Role.CHIEF)
+                for p in document.addressees
+            ],
         )
+        self.session.add(row)
+        self._write(row, document)
+        try:
+            with self.session.begin_nested():
+                self.session.flush()
+        except IntegrityError as error:
+            if "uq_documents_prepared_number" in str(error.orig):
+                raise InputError(f"Підготовлений {document.number} уже є.") from error
+            raise
+        return _document(row)
 
     def save(self, document: Document) -> None:
         """What the actions change; the registration fields and the розпис are not among it."""
         row = self.session.get_one(DocumentRow, document.id)
+        row.doc_date = document.doc_date  # a prepared one's author may correct it
+        self._write(row, document)
+
+    def visible(self, actor: Actor, *, mine: bool = False, query: str = "") -> list[Document]:
+        """The same people as ``rules.sees``, in SQL. Newest first."""
+        me = actor.user_id
+        stmt = select(DocumentRow).options(
+            selectinload(DocumentRow.addressees).selectinload(DocumentAddresseeRow.user),
+            selectinload(DocumentRow.chief),
+            selectinload(DocumentRow.executor),
+        )
+        if mine:
+            stmt = stmt.where(DocumentRow.executor_id == me)
+        elif actor.role not in (Role.SUPERCHIEF, Role.ADMIN):
+            chief_of = exists().where(
+                DocumentAddresseeRow.document_id == DocumentRow.id,
+                DocumentAddresseeRow.user_id == me,
+                DocumentAddresseeRow.as_chief,
+            )
+            prepared = DocumentRow.kind == DocKind.PREPARED
+            ways = [DocumentRow.executor_id == me, prepared & (DocumentRow.chief_id == me)]
+            if actor.role is Role.CHIEF:  # one who stopped being a начальник sees no more
+                ways.append((DocumentRow.kind == DocKind.INCOMING) & chief_of)
+            stmt = stmt.where(or_(*ways))
+        if words := query.strip():
+            like = f"%{_escape(words)}%"
+            stmt = stmt.where(or_(DocumentRow.number.ilike(like), DocumentRow.summary.ilike(like)))
+        stmt = stmt.order_by(DocumentRow.doc_date.desc(), DocumentRow.id.desc()).limit(LIST_LIMIT)
+        return [_document(row) for row in self.session.scalars(stmt)]
+
+    def person(self, user_id: int) -> Person | None:
+        user = self.session.get(UserRow, user_id)
+        return _person(user) if user else None
+
+    def people(self) -> list[Person]:
+        """Everybody one can pick: active, not the admin."""
+        rows = self.session.scalars(
+            select(UserRow)
+            .where(UserRow.blocked_at.is_(None), UserRow.role != Role.ADMIN)
+            .order_by(UserRow.last_name, UserRow.first_name, UserRow.login)
+        )
+        return [_person(u) for u in rows]
+
+    def names(self, ids: set[int]) -> dict[int, str]:
+        if not ids:
+            return {}
+        rows = self.session.execute(
+            select(DocumentRow.id, DocumentRow.number).where(DocumentRow.id.in_(ids))
+        )
+        return {i: n for i, n in rows}
+
+    @staticmethod
+    def _write(row: DocumentRow, document: Document) -> None:
         row.chief_id = document.chief.id if document.chief else None
         row.executor_id = document.executor.id if document.executor else None
         row.dept_deadline = document.dept_deadline
@@ -52,14 +118,45 @@ class Documents:
         row.summary = document.fields.summary
         row.copy_number = document.fields.copy_number
         row.sheets = document.fields.sheets
+        row.result_id = document.fields.result_id
+        row.prepared_id = document.fields.prepared_id
         row.note = document.note
         row.done_at = document.done_at
 
-    def person(self, user_id: int) -> Person | None:
-        user = self.session.get(UserRow, user_id)
-        return _person(user) if user else None
+
+def _document(row: DocumentRow) -> Document:
+    return Document(
+        id=row.id,
+        number=row.number,
+        doc_date=row.doc_date,
+        super_deadline=row.super_deadline,
+        addressees=tuple(_person(a.user) for a in row.addressees),
+        chiefs=tuple(
+            _person(a.user) for a in row.addressees if a.as_chief and a.user.role is Role.CHIEF
+        ),
+        chief=_person(row.chief) if row.chief else None,
+        executor=_person(row.executor) if row.executor else None,
+        dept_deadline=row.dept_deadline,
+        review=row.review,
+        fields=Fields(
+            row.classification_id,
+            row.summary,
+            row.copy_number,
+            row.sheets,
+            row.result_id,
+            row.prepared_id,
+        ),
+        note=row.note,
+        done_at=row.done_at,
+        kind=row.kind,
+        resolution_id=row.resolution_id,
+    )
 
 
 def _person(user: UserRow) -> Person:
     name = short_name(user.last_name, user.first_name, user.login)
     return Person(user.id, name, user.role, user.blocked_at is not None)
+
+
+def _escape(words: str) -> str:
+    return words.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")

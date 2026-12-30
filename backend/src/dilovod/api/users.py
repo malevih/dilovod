@@ -32,6 +32,10 @@ class UserChangeIn(BaseModel):
     rank: str | None = Field(default=None, max_length=32)  # 1.8; an admin may have none
 
 
+class ChiefIn(BaseModel):
+    chief_id: int | None
+
+
 class PasswordIn(BaseModel):
     password: str = Field(min_length=1, max_length=200)
 
@@ -49,6 +53,7 @@ class UserRowOut(BaseModel):
     last_login: datetime | None
     blocked: bool
     blocked_at: datetime | None
+    chief_id: int | None
 
     @classmethod
     def of(cls, u: UserRecord) -> UserRowOut:
@@ -65,6 +70,7 @@ class UserRowOut(BaseModel):
             last_login=u.last_login,
             blocked=u.blocked_at is not None,
             blocked_at=u.blocked_at,
+            chief_id=u.chief_id,
         )
 
 
@@ -100,6 +106,11 @@ def change_user(
         user_id, body.last_name, body.first_name, Role(body.role), actor, body.rank
     )
     return UserRowOut.of(user)
+
+
+@router.put("/{user_id}/chief")
+def set_chief(user_id: int, body: ChiefIn, actor: AdminActor, request: Request) -> UserRowOut:
+    return UserRowOut.of(_users(request).set_chief(user_id, body.chief_id, actor))
 
 
 @router.post("/{user_id}/password", status_code=204)

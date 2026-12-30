@@ -47,6 +47,13 @@ class AuditAction(StrEnum):
     DOCUMENT_APPROVED = "document_approved"  # reviewed and closed
     DOCUMENT_RETURNED = "document_returned"
     DOCUMENT_REOPENED = "document_reopened"
+    DOCUMENT_REGISTERED = "document_registered"  # a new вхідний
+    PREPARED_CREATED = "prepared_created"
+    PREPARED_CHANGED = "prepared_changed"
+    CASE_CREATED = "case_created"
+    CASE_CHANGED = "case_changed"  # another відповідальний
+    DOCUMENT_FILED = "document_filed"  # put in a справа
+    FILING_CHANGED = "filing_changed"  # том, аркуші, місцезнаходження
 
 
 @dataclass(frozen=True, slots=True)

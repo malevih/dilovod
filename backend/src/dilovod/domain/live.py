@@ -51,6 +51,13 @@ ADMIN_ONLY = frozenset(
         AuditAction.DOCUMENT_APPROVED,
         AuditAction.DOCUMENT_RETURNED,
         AuditAction.DOCUMENT_REOPENED,
+        AuditAction.DOCUMENT_REGISTERED,
+        AuditAction.PREPARED_CREATED,
+        AuditAction.PREPARED_CHANGED,
+        AuditAction.CASE_CREATED,
+        AuditAction.CASE_CHANGED,
+        AuditAction.DOCUMENT_FILED,
+        AuditAction.FILING_CHANGED,
         ERROR_LOGGED,
     }
 )

@@ -1,5 +1,5 @@
-"""What people do with a document (docs/contracts/two-chiefs.md). One action is one transaction:
-lock the row, apply the rule, save, write to the audit log."""
+"""What people do with a document (docs/contracts/two-chiefs.md, prepared-and-cases.md). One action
+is one transaction: lock the row, apply the rule, save, write to the audit log."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from dilovod.domain import documents as rules
 from dilovod.domain.audit import Actor, AuditAction
 from dilovod.domain.dictionaries import Kind
-from dilovod.domain.documents import Document, Fields, Person
+from dilovod.domain.documents import DocKind, Document, Fields, Person
 from dilovod.domain.errors import InputError
 from dilovod.infrastructure.db.accounts import Accounts
 from dilovod.infrastructure.db.dictionaries import Dictionaries
@@ -23,6 +23,8 @@ FIELDS = {
     "summary": "стислий зміст",
     "copy_number": "№ примірника",
     "sheets": "аркуші",
+    "result_id": "результат",
+    "prepared_id": "підготовлений",
 }
 
 
@@ -33,6 +35,67 @@ class DocumentFlow:
     def get(self, document_id: int, actor: Actor) -> Document:
         with transaction(self.sessions) as session:
             return _visible(Documents(session).get(document_id), actor)
+
+    def visible(self, actor: Actor, *, mine: bool = False, query: str = "") -> list[Document]:
+        with transaction(self.sessions) as session:
+            return Documents(session).visible(actor, mine=mine, query=query)
+
+    def people(self) -> list[Person]:
+        with transaction(self.sessions) as session:
+            return Documents(session).people()
+
+    def register(
+        self,
+        actor: Actor,
+        number: str,
+        doc_date: date,
+        resolution_id: int | None,
+        super_deadline: date,
+        addressee_ids: list[int],
+    ) -> Document:
+        with transaction(self.sessions) as session:
+            documents = Documents(session)
+            people = tuple(
+                _executor(session, i, "Оберіть людей розпису зі списку.") for i in addressee_ids
+            )
+            if resolution_id is not None:
+                _check_item(session, Kind.RESOLUTION, resolution_id, "резолюцію")
+            document = documents.add(
+                rules.register(actor, number, doc_date, resolution_id, super_deadline, people)
+            )
+            names = ", ".join(p.name for p in people)
+            details = f"№ {document.number}: {names}, строк {super_deadline:%d.%m.%Y}"
+            Accounts(session).record(
+                actor.event(AuditAction.DOCUMENT_REGISTERED, f"document:{document.id}", details)
+            )
+            return document
+
+    def create_prepared(
+        self, actor: Actor, number: str, doc_date: date, chief_id: int, fields: Fields
+    ) -> Document:
+        with transaction(self.sessions) as session:
+            author = _executor(session, actor.user_id or 0, "Підготовлені створюють співробітники.")
+            chief = _executor(session, chief_id, "Оберіть начальника зі списку.")
+            _check_fields(session, fields, None)
+            document = Documents(session).add(
+                rules.create_prepared(actor, author, number, doc_date, chief, fields)
+            )
+            details = f"{document.number}, начальник {_name(document.chief)}"
+            Accounts(session).record(
+                actor.event(AuditAction.PREPARED_CREATED, f"document:{document.id}", details)
+            )
+            return document
+
+    def edit_prepared(
+        self, document_id: int, actor: Actor, doc_date: date, chief_id: int, fields: Fields
+    ) -> Document:
+        def rule(session: Session, before: Document) -> Document:
+            chief = _executor(session, chief_id, "Оберіть начальника зі списку.")
+            after = rules.edit_prepared(before, actor, doc_date, chief, fields)
+            _check_fields(session, after.fields, before.fields)
+            return after
+
+        return self._act(document_id, actor, AuditAction.PREPARED_CHANGED, rule, _said_filled)
 
     def assign(
         self, document_id: int, actor: Actor, executor_id: int, dept_deadline: date | None = None
@@ -63,9 +126,19 @@ class DocumentFlow:
     def fill(self, document_id: int, actor: Actor, fields: Fields) -> Document:
         def rule(session: Session, before: Document) -> Document:
             after = rules.fill(before, actor, fields)
-            chosen = after.fields.classification_id
-            if chosen not in (None, before.fields.classification_id):
-                _check_classification(session, chosen)
+            _check_fields(session, after.fields, before.fields)
+            link = after.fields.prepared_id
+            if link not in (None, before.fields.prepared_id):
+                prepared = Documents(session).get(link) if link else None
+                executor = before.executor
+                if (
+                    prepared is None
+                    or prepared.kind is not DocKind.PREPARED
+                    or executor is None
+                    or prepared.executor is None
+                    or prepared.executor.id != executor.id
+                ):
+                    raise InputError("Оберіть один зі своїх підготовлених документів.")
             return after
 
         return self._act(document_id, actor, AuditAction.DOCUMENT_FILLED, rule, _said_filled)
@@ -134,18 +207,30 @@ def _visible(document: Document, actor: Actor) -> Document:
     return document
 
 
-def _executor(session: Session, user_id: int) -> Person:
+def _executor(
+    session: Session, user_id: int, missing: str = "Оберіть виконавця зі списку."
+) -> Person:
     person = Documents(session).person(user_id)
     if person is None:
-        raise InputError("Оберіть виконавця зі списку.")
+        raise InputError(missing)
     return person
 
 
-def _check_classification(session: Session, item_id: int | None) -> None:
-    """The foreign key does not say which довідник the value is from (ADR-0008)."""
-    items = Dictionaries(session).items(Kind.CLASSIFICATION)
-    if item_id not in {item.id for item in items}:
-        raise InputError("Оберіть гриф зі списку.")
+def _check_item(session: Session, kind: Kind, item_id: int, what: str) -> None:
+    """The foreign key does not say which довідник the value is from (ADR-0008); a switched-off
+    value is not picked again, but stays where it already was."""
+    if item_id not in {item.id for item in Dictionaries(session).items(kind)}:
+        raise InputError(f"Оберіть {what} зі списку.")
+
+
+def _check_fields(session: Session, after: Fields, before: Fields | None) -> None:
+    for field, kind, what in (
+        ("classification_id", Kind.CLASSIFICATION, "гриф"),
+        ("result_id", Kind.RESULT, "результат"),
+    ):
+        chosen = getattr(after, field)
+        if chosen is not None and (before is None or chosen != getattr(before, field)):
+            _check_item(session, kind, chosen, what)
 
 
 def _name(person: Person | None) -> str:
