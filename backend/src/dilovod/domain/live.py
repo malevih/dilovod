@@ -15,6 +15,9 @@ from dilovod.domain.audit import AuditAction, AuditEvent
 
 CHANNEL = "dilovod_events"
 ERROR_LOGGED = "error_logged"  # a new line in «Помилки програми» (not an audit action)
+NOTIFIED = (
+    "notified"  # a new line in one person's bell: only that person hears it (redesign.md, 16)
+)
 RESYNC = "resync"  # the listener reconnected: events may have been missed, reload everything
 SESSION_ENDED = "session_ended"  # to one tab only: its session is over, show the sign-in (1.6.2)
 
@@ -46,6 +49,7 @@ ADMIN_ONLY = frozenset(
         AuditAction.PROFILE_CHANGED,  # 1.8: a name in «Користувачі»
         AuditAction.DOCUMENT_ASSIGNED,
         AuditAction.DOCUMENT_REASSIGNED,
+        AuditAction.DOCUMENT_HELPERS,
         AuditAction.DOCUMENT_FILLED,
         AuditAction.DOCUMENT_COMPLETED,
         AuditAction.DOCUMENT_APPROVED,
@@ -99,6 +103,8 @@ class Viewer:
 def for_viewer(event: dict[str, Any], viewer: Viewer) -> dict[str, Any] | None:
     """What this person's browser gets, or None when the event is not for him.
     Accounts and the error journal: admins only."""
+    if event.get("action") == NOTIFIED:
+        return {"action": NOTIFIED} if event.get("user_id") == viewer.user_id else None
     if event.get("action") in ADMIN_ONLY and not viewer.is_admin:
         return None
     return {**event, "own": event.get("actor_id") == viewer.user_id}

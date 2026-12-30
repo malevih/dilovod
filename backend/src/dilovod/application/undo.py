@@ -13,6 +13,7 @@ from dilovod.domain.audit import Actor, AuditAction
 from dilovod.domain.documents import Document
 from dilovod.domain.errors import InputError
 from dilovod.infrastructure.db.accounts import Accounts
+from dilovod.infrastructure.db.bell import Bell
 from dilovod.infrastructure.db.cases import Cases, filing_from
 from dilovod.infrastructure.db.documents import Documents
 from dilovod.infrastructure.db.session import transaction
@@ -51,6 +52,7 @@ class Undo:
                 or not last.before
             ):
                 raise InputError(TOO_LATE)
+            Bell(session).take_back(document_id, action.value, last.seconds_ago)
             kept = json.loads(last.before)
             gone = "doc" in kept and kept["doc"] is None
             if gone:

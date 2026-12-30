@@ -42,6 +42,7 @@ class AuditAction(StrEnum):
     DICTIONARY_CHANGED = "dictionary_changed"  # renamed, switched off or on
     DOCUMENT_ASSIGNED = "document_assigned"  # the first виконавець
     DOCUMENT_REASSIGNED = "document_reassigned"  # another виконавець, or handed to a начальник
+    DOCUMENT_HELPERS = "document_helpers"  # помічники added or taken off (redesign.md, rule 3)
     DOCUMENT_FILLED = "document_filled"
     DOCUMENT_COMPLETED = "document_completed"  # «Виконано»
     DOCUMENT_APPROVED = "document_approved"  # reviewed and closed

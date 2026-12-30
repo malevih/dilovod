@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from dilovod.api.deps import CurrentActor
 from dilovod.api.documents import DocumentOut, Id, PersonOut
+from dilovod.api.files import xlsx
 from dilovod.application.cases import CaseBook
 from dilovod.application.documents import DocumentFlow
 from dilovod.application.excel import book
@@ -21,7 +22,6 @@ from dilovod.infrastructure.db.reconcile import Mark
 
 router = APIRouter(tags=["reports"])
 MAX_DAYS = 400  # a year and a bit: a «Статистика» period or a calendar view
-XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
 def _flow(request: Request) -> DocumentFlow:
@@ -153,7 +153,7 @@ def stats_file(actor: CurrentActor, request: Request, start: date, end: date) ->
             ),
         ]
     )
-    return _file(content, f"statystyka-{start:%Y%m%d}-{end:%Y%m%d}.xlsx")
+    return xlsx(content, f"statystyka-{start:%Y%m%d}-{end:%Y%m%d}.xlsx")
 
 
 # --- «Звірка» ---
@@ -214,7 +214,7 @@ def reconcile_file(actor: CurrentActor, request: Request) -> Response:
         "Хто звіряв",
     ]
     content = book([("Звірка", header, (_reconcile_row(r) for r in rows))])
-    return _file(content, f"zvirka-{date.today():%Y%m%d}.xlsx")
+    return xlsx(content, f"zvirka-{date.today():%Y%m%d}.xlsx")
 
 
 def _reconcile_row(r: Row) -> tuple[str | int | None, ...]:
@@ -239,9 +239,3 @@ def _reconcile_row(r: Row) -> tuple[str | int | None, ...]:
 
 def _dmy(day: date) -> str:
     return f"{day:%d.%m.%Y}"
-
-
-def _file(content: bytes, name: str) -> Response:
-    return Response(
-        content, media_type=XLSX, headers={"Content-Disposition": f'attachment; filename="{name}"'}
-    )

@@ -21,6 +21,7 @@ from sqlalchemy import (
     MetaData,
     String,
     Text,
+    UniqueConstraint,
     false,
     func,
     true,
@@ -242,9 +243,15 @@ class DocumentRow(Base):
     result_id: Mapped[int | None] = mapped_column(ForeignKey("dictionary_items.id"))
     prepared_id: Mapped[int | None] = mapped_column(ForeignKey("documents.id"))
     urgent: Mapped[bool] = mapped_column(Boolean, server_default=false())  # «Терміново»
+    summary_author_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    summary_editor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))  # «ред.»
 
     chief: Mapped[UserRow | None] = relationship(foreign_keys=chief_id)
     executor: Mapped[UserRow | None] = relationship(foreign_keys=executor_id)
+    summary_editor: Mapped[UserRow | None] = relationship(foreign_keys=summary_editor_id)
+    helpers: Mapped[list[UserRow]] = relationship(
+        secondary=lambda: DocumentHelperRow.__table__, order_by="UserRow.last_name"
+    )
     addressees: Mapped[list[DocumentAddresseeRow]] = relationship(
         order_by="DocumentAddresseeRow.user_id"
     )
@@ -263,6 +270,38 @@ class DocumentAddresseeRow(Base):
     as_chief: Mapped[bool] = mapped_column(Boolean)
 
     user: Mapped[UserRow] = relationship()
+
+
+class DocumentHelperRow(Base):
+    """Помічники of the виконавець (docs/contracts/redesign.md, rule 1)."""
+
+    __tablename__ = "document_helpers"
+
+    document_id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True, index=True)
+
+
+class NotificationRow(Base):
+    """One line of a person's bell (redesign.md, rules 14–16): stays until it is read."""
+
+    __tablename__ = "notifications"
+    # a reminder about one deadline is written once; the rest have no ``due`` and may repeat
+    __table_args__ = (
+        UniqueConstraint("user_id", "document_id", "kind", "due", name="uq_notifications_due"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    document_id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(32))  # an AuditAction, «tomorrow» or «overdue»
+    title: Mapped[str] = mapped_column(String(200))
+    due: Mapped[date | None] = mapped_column(Date)
+    at: Mapped[datetime] = _now()
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 # 13/412 once among the prepared ones; incoming numbers repeat (senders differ)

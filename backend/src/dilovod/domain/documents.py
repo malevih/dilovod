@@ -92,6 +92,14 @@ class Document:
     kind: DocKind = DocKind.INCOMING
     resolution_id: int | None = None
     urgent: bool = False  # «Терміново»: the суперначальник's mark (stages4-7.md, rules 1–3)
+    helpers: tuple[Person, ...] = ()  # помічники: see and fill it, do not finish it
+    summary_author_id: int | None = None  # who wrote the зміст first
+    summary_editor: Person | None = None  # «ред.»: who changed it last, if not the author
+
+    @property
+    def workers(self) -> tuple[Person, ...]:
+        """The виконавець first, then his помічники."""
+        return (*((self.executor,) if self.executor else ()), *self.helpers)
 
     @property
     def due(self) -> date:
@@ -123,6 +131,8 @@ def sees(document: Document, actor: Actor) -> bool:
     executor = document.executor
     if actor.role in _OVERSEERS or (executor is not None and executor.id == actor.user_id):
         return True
+    if any(p.id == actor.user_id for p in document.helpers):
+        return True
     if document.kind is DocKind.PREPARED:  # the author and the начальник he chose
         return document.chief is not None and document.chief.id == actor.user_id
     return _chief(document, actor.user_id) is not None
@@ -136,9 +146,10 @@ def register(
     super_deadline: date,
     addressees: tuple[Person, ...],
     urgent: bool = False,
+    summary: str = "",
 ) -> Document:
     """A new incoming document: only what the суперначальник writes. The розпис: начальники, or
-    exactly one співробітник, who is then the executor at once."""
+    співробітники — the first is the executor at once, the rest help him (redesign.md, rule 2)."""
     if actor.role not in _OVERSEERS:
         raise ForbiddenError("Реєструє вхідні суперначальник.")
     number = _text(number, "№", MAX_NUMBER)
@@ -154,13 +165,16 @@ def register(
         if person.blocked:
             raise InputError(f"{person.name}: обліковий запис заблоковано.")
     roles = {p.role for p in addressees}
+    chiefs: tuple[Person, ...] = ()
+    helpers: tuple[Person, ...] = ()
+    executor: Person | None = None
     if roles == {Role.CHIEF}:
-        chiefs, executor = addressees, None
-    elif roles == {Role.USER} and len(addressees) == 1:
-        chiefs, executor = (), addressees[0]
+        chiefs = addressees
+    elif roles == {Role.USER}:
+        executor, helpers = addressees[0], addressees[1:]
     else:
-        raise InputError("Розпис: один чи кілька начальників або рівно один співробітник.")
-    return Document(
+        raise InputError("Розпис: або начальники, або співробітники, не разом.")
+    document = Document(
         id=0,
         number=number,
         doc_date=doc_date,
@@ -168,9 +182,11 @@ def register(
         addressees=addressees,
         chiefs=chiefs,
         executor=executor,
+        helpers=helpers,
         resolution_id=resolution_id,
         urgent=urgent,
     )
+    return _with_fields(document, actor, _checked_fields(Fields(summary=summary), prepared=False))
 
 
 def mark_urgent(document: Document, actor: Actor, urgent: bool) -> Document:
@@ -211,7 +227,7 @@ def create_prepared(
         review=Review.APPROVED,
         kind=DocKind.PREPARED,
     )
-    return replace(document, fields=_checked_fields(fields, prepared=True))
+    return _with_fields(document, actor, _checked_fields(fields, prepared=True))
 
 
 def edit_prepared(
@@ -227,9 +243,8 @@ def edit_prepared(
         chief = author
     if chief != document.chief:
         _check_chief(chief)
-    return replace(
-        document, doc_date=doc_date, chief=chief, fields=_checked_fields(fields, prepared=True)
-    )
+    document = replace(document, doc_date=doc_date, chief=chief)
+    return _with_fields(document, actor, _checked_fields(fields, prepared=True))
 
 
 def _check_chief(chief: Person) -> None:
@@ -240,7 +255,11 @@ def _check_chief(chief: Person) -> None:
 
 
 def assign(
-    document: Document, actor: Actor, executor: Person, dept_deadline: date | None = None
+    document: Document,
+    actor: Actor,
+    executor: Person,
+    dept_deadline: date | None = None,
+    helpers: tuple[Person, ...] = (),
 ) -> Document:
     """The first executor. A начальник who names himself: «Виконаю сам»."""
     if document.executor is not None:
@@ -248,7 +267,14 @@ def assign(
             name = document.chief.name
             raise ConflictError(f"Виконавця вже призначив {name}", name)
         raise ConflictError(f"Виконавця вже призначено: {document.executor.name}")
-    return _with_executor(document, actor, executor, dept_deadline)
+    return _with_helpers(_with_executor(document, actor, executor, dept_deadline), helpers)
+
+
+def set_helpers(document: Document, actor: Actor, helpers: tuple[Person, ...]) -> Document:
+    """Помічники added or taken off while the document is «В роботі» (redesign.md, rule 3)."""
+    _require_state(document, State.WORK)
+    _leads(document, actor)
+    return _with_helpers(document, helpers)
 
 
 def reassign(
@@ -260,14 +286,18 @@ def reassign(
     _leads(document, actor)
     if document.executor is not None and document.executor.id == executor.id:
         raise InputError(f"{executor.name} вже виконавець.")
-    return _back_to_work(_with_executor(document, actor, executor, dept_deadline))
+    after = _with_executor(document, actor, executor, dept_deadline)
+    # a помічник who becomes the виконавець is no longer a помічник
+    kept = tuple(p for p in document.helpers if p.id != executor.id)
+    return _back_to_work(replace(after, helpers=kept))
 
 
 def fill(document: Document, actor: Actor, fields: Fields) -> Document:
-    """The whole form as the executor saved it: what he emptied becomes empty."""
+    """The form as the executor or a помічник saved it: what he emptied becomes empty."""
     _require_state(document, State.WORK)
-    _executes(document, actor)
-    return replace(document, fields=_checked_fields(fields, prepared=False))
+    if not any(p.id == actor.user_id for p in document.workers):
+        raise ForbiddenError("Заповнюють документ виконавець і помічники.")
+    return _with_fields(document, actor, _checked_fields(fields, prepared=False))
 
 
 def _checked_fields(fields: Fields, *, prepared: bool) -> Fields:
@@ -368,6 +398,36 @@ def _with_executor(
         chief=_chief(document, actor.user_id) or document.leader,
         dept_deadline=dept_deadline or document.dept_deadline,
     )
+
+
+def _with_helpers(document: Document, helpers: tuple[Person, ...]) -> Document:
+    if len({p.id for p in helpers}) != len(helpers):
+        raise InputError("Людина двічі серед помічників.")
+    already = {p.id for p in document.helpers}
+    for person in helpers:
+        if document.executor is not None and person.id == document.executor.id:
+            raise InputError(f"{person.name} вже головний виконавець.")
+        if person.role is not Role.USER:
+            raise InputError("Помічником може бути лише співробітник.")
+        if person.blocked and person.id not in already:
+            raise InputError(f"{person.name}: обліковий запис заблоковано.")
+    return replace(document, helpers=helpers)
+
+
+def _with_fields(document: Document, actor: Actor, fields: Fields) -> Document:
+    """New fields, and whose the зміст is now (redesign.md, rule 5)."""
+    after = replace(document, fields=fields)
+    if fields.summary == document.fields.summary:
+        return after
+    if not fields.summary:
+        return replace(after, summary_author_id=None, summary_editor=None)
+    if not document.fields.summary:
+        return replace(after, summary_author_id=actor.user_id, summary_editor=None)
+    if document.summary_author_id is None:  # written before 0.7: nobody knows by whom
+        return after
+    own = document.summary_author_id == actor.user_id
+    editor = None if own else Person(actor.user_id or 0, "", actor.role)
+    return replace(after, summary_editor=editor)  # the name comes back from the database
 
 
 def _back_to_work(document: Document) -> Document:

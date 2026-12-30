@@ -43,7 +43,7 @@ def test_registration_on_one_employee_starts_the_work() -> None:
 
 @pytest.mark.parametrize(
     "people",
-    [(), (MELNYK, KOVAL), (KOVAL, TKACH), (MELNYK, MELNYK), (BONDAR,)],
+    [(), (MELNYK, KOVAL), (KOVAL, KOVAL), (MELNYK, MELNYK), (BONDAR,)],
 )
 def test_what_a_rozpys_cannot_be(people: tuple[Person, ...]) -> None:
     with pytest.raises(InputError):

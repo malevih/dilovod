@@ -10,10 +10,11 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
 from dilovod.api.deps import CurrentActor
+from dilovod.api.schemas import ACTION_LABELS
 from dilovod.application.cases import CaseBook
 from dilovod.application.documents import DocumentFlow
 from dilovod.domain.cases import Case, Filing
-from dilovod.domain.documents import Document, Fields, Person
+from dilovod.domain.documents import Document, Person
 
 router = APIRouter(prefix="/api/documents/{document_id}", tags=["documents"])
 
@@ -76,6 +77,8 @@ class DocumentOut(BaseModel):
     prepared_id: int | None
     filing: FilingOut | None = None
     urgent: bool = False
+    helpers: list[PersonOut] = []  # помічники
+    summary_editor: PersonOut | None = None  # «ред.»: he changed the зміст after its author
 
     @classmethod
     def of(cls, document: Document, filed: tuple[Filing, Case] | None = None) -> DocumentOut:
@@ -102,6 +105,10 @@ class DocumentOut(BaseModel):
             prepared_id=document.fields.prepared_id,
             filing=FilingOut.of(*filed) if filed else None,
             urgent=document.urgent,
+            helpers=[PersonOut.of(p) for p in document.helpers],
+            summary_editor=PersonOut.of(document.summary_editor)
+            if document.summary_editor
+            else None,
         )
 
 
@@ -110,15 +117,30 @@ class AssignIn(BaseModel):
     dept_deadline: date | None = None  # for an employee; absent: as it was
 
 
-class FieldsIn(BaseModel):
-    """The whole form: every field is sent, an emptied one as null or an empty string."""
+class FirstAssignIn(AssignIn):
+    helper_ids: list[Id] = Field(default=[], max_length=50)
 
-    classification_id: Id | None
-    summary: str
-    copy_number: str
-    sheets: int | None
+
+class HelpersIn(BaseModel):
+    helper_ids: list[Id] = Field(max_length=50)
+
+
+class FieldsIn(BaseModel):
+    """Only what changed: a field that is not sent stays; an emptied one is null or ""."""
+
+    classification_id: Id | None = None
+    summary: str = ""
+    copy_number: str = ""
+    sheets: int | None = None
     result_id: Id | None = None
     prepared_id: Id | None = None
+
+
+class HistoryOut(BaseModel):
+    at: datetime
+    name: str
+    label: str
+    details: str
 
 
 class NoteIn(BaseModel):
@@ -140,11 +162,34 @@ def card(document_id: Id, actor: CurrentActor, request: Request) -> DocumentOut:
     return _out(request, _flow(request).get(document_id, actor))
 
 
+@router.get("/history")
+def history(document_id: Id, actor: CurrentActor, request: Request) -> list[HistoryOut]:
+    """The card's «Журнал»."""
+    return [
+        HistoryOut(
+            at=at,
+            name=name,
+            label=ACTION_LABELS.get(event.action, event.action.value),
+            details=event.details,
+        )
+        for at, name, event in _flow(request).history(document_id, actor)
+    ]
+
+
 @router.post("/assign")
-def assign(document_id: Id, body: AssignIn, actor: CurrentActor, request: Request) -> DocumentOut:
-    """The first executor; one's own id: «Виконаю сам»."""
-    flow = _flow(request)
-    return _out(request, flow.assign(document_id, actor, body.executor_id, body.dept_deadline))
+def assign(
+    document_id: Id, body: FirstAssignIn, actor: CurrentActor, request: Request
+) -> DocumentOut:
+    """The first executor and his помічники; one's own id: «Виконаю сам»."""
+    document = _flow(request).assign(
+        document_id, actor, body.executor_id, body.dept_deadline, body.helper_ids
+    )
+    return _out(request, document)
+
+
+@router.put("/helpers")
+def helpers(document_id: Id, body: HelpersIn, actor: CurrentActor, request: Request) -> DocumentOut:
+    return _out(request, _flow(request).set_helpers(document_id, actor, body.helper_ids))
 
 
 @router.post("/reassign")
@@ -155,7 +200,9 @@ def reassign(document_id: Id, body: AssignIn, actor: CurrentActor, request: Requ
 
 @router.put("/fields")
 def fill(document_id: Id, body: FieldsIn, actor: CurrentActor, request: Request) -> DocumentOut:
-    return _out(request, _flow(request).fill(document_id, actor, Fields(**body.model_dump())))
+    return _out(
+        request, _flow(request).fill(document_id, actor, body.model_dump(exclude_unset=True))
+    )
 
 
 @router.post("/complete")

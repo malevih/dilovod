@@ -120,7 +120,9 @@ def test_reconcile_only_with_the_right_and_only_his_department(office: Office) -
     rows = office.ok("tkach", "get", "/api/reconcile")
     assert [r["document"]["number"] for r in rows] == ["214"]
     assert rows[0]["mark"] is None
-    other = next(d for d in office.ok("bondar", "get", "/api/documents") if d["number"] == "215")
+    other = next(
+        d for d in office.ok("bondar", "get", "/api/documents")["rows"] if d["number"] == "215"
+    )
     assert (
         office.ask("tkach", "put", f"/api/reconcile/{other['id']}", found=False).status_code == 404
     )

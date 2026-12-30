@@ -27,14 +27,14 @@ class Office:
     ids: dict[str, int]
     items: dict[str, int]  # довідник values by name
 
-    def ask(self, who: str, method: str, url: str, **body: Any) -> Response:
-        client = self.clients[who]
+    def ask(self, login: str, method: str, url: str, **body: Any) -> Response:
+        client = self.clients[login]
         if method == "get":
             return client.get(url, params=body or None)
         return client.request(method.upper(), url, json=body)
 
-    def ok(self, who: str, method: str, url: str, **body: Any) -> Any:
-        response = self.ask(who, method, url, **body)
+    def ok(self, login: str, method: str, url: str, **body: Any) -> Any:
+        response = self.ask(login, method, url, **body)
         assert response.status_code in (200, 201, 204), response.text
         return response.json() if response.content else None
 
@@ -61,8 +61,8 @@ class Office:
             summary="Відповідь",
         )
 
-    def numbers(self, who: str, **params: Any) -> list[str]:
-        return [d["number"] for d in self.ok(who, "get", "/api/documents", **params)]
+    def numbers(self, login: str, **params: Any) -> list[str]:
+        return [d["number"] for d in self.ok(login, "get", "/api/documents", **params)["rows"]]
 
     def sees(self, who: str, document: int) -> bool:
         return self.ask(who, "get", f"/api/documents/{document}").status_code == 200

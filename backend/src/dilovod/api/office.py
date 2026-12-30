@@ -3,20 +3,23 @@ Who may see or do what is decided in the domain, for every request."""
 
 from __future__ import annotations
 
-from datetime import date
-from typing import Annotated
+from datetime import date, datetime
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Query, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from dilovod.api.deps import CurrentActor
 from dilovod.api.documents import DocumentOut, Id, PersonOut
+from dilovod.api.files import xlsx
 from dilovod.application.cases import CaseBook, CaseView
 from dilovod.application.documents import DocumentFlow
+from dilovod.application.excel import book as workbook
 from dilovod.application.undo import Undo
 from dilovod.domain.audit import AuditAction
 from dilovod.domain.cases import Location
-from dilovod.domain.documents import Fields
+from dilovod.domain.documents import DocKind, Document, Fields
+from dilovod.infrastructure.db.documents import Filter
 
 router = APIRouter(tags=["office"])
 
@@ -33,25 +36,161 @@ def _book(request: Request) -> CaseBook:
 
 class PersonPick(PersonOut):
     role: str  # superchief | chief | user
+    load: int  # documents «В роботі»; 0 for everybody unless a начальник asks
 
 
 @router.get("/api/people")
 def people(actor: CurrentActor, request: Request) -> list[PersonPick]:
     """Whom one can pick in a розпис, as an executor, a начальник or a відповідальний."""
-    return [PersonPick(id=p.id, name=p.name, role=p.role.value) for p in _flow(request).people()]
+    return [
+        PersonPick(id=p.id, name=p.name, role=p.role.value, load=load)
+        for p, load in _flow(request).people(actor)
+    ]
+
+
+def _filter(
+    kind: DocKind | None = None,
+    tab: Literal[
+        "all", "open", "today", "unassigned", "late", "work", "review", "closed", "prepared"
+    ] = "all",
+    q: Annotated[str, Query(max_length=200)] = "",
+    who: Annotated[int | None, Query(ge=1, le=2**31 - 1)] = None,
+    start: date | None = None,
+    end: date | None = None,
+    sort: Literal["state", "number", "date", "summary", "who", "due", "case"] = "state",
+    desc: bool = False,
+) -> Filter:
+    return Filter(kind, tab, q, who, start, end, sort, desc)
+
+
+Wanted = Annotated[Filter, Depends(_filter)]
+
+
+class PageOut(BaseModel):
+    rows: list[DocumentOut]
+    counts: dict[str, int]  # every tab's number; the picked tab's is the length of the list
+
+
+def _with_filings(request: Request, found: list[Document]) -> list[DocumentOut]:
+    filed = _book(request).filings_of([d.id for d in found])
+    return [DocumentOut.of(d, filed.get(d.id)) for d in found]
 
 
 @router.get("/api/documents")
 def documents(
     actor: CurrentActor,
     request: Request,
-    mine: bool = False,
-    q: Annotated[str, Query(max_length=200)] = "",
-) -> list[DocumentOut]:
-    """«Документи» (everything the person sees) or «Мої документи» (``mine``: his to do)."""
-    found = _flow(request).visible(actor, mine=mine, query=q)
-    filed = _book(request).filings_of([d.id for d in found])
-    return [DocumentOut.of(d, filed.get(d.id)) for d in found]
+    wanted: Wanted,
+    page: Annotated[int, Query(ge=0, le=100_000)] = 0,
+    per: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> PageOut:
+    """«Реєстр» (redesign.md, rules 7–8): everything the person sees, a page at a time."""
+    found, counts = _flow(request).find(actor, wanted, page, per)
+    return PageOut(rows=_with_filings(request, found), counts=counts)
+
+
+@router.get("/api/documents.xlsx")
+def documents_file(actor: CurrentActor, request: Request, wanted: Wanted) -> Response:
+    """The same filter, every page."""
+    found, _ = _flow(request).find(actor, wanted)
+    header = ["Вид", "№", "Дата", "Стислий зміст", "Виконавець", "Помічники", "Строк", "Справа"]
+    rows = (
+        (
+            "Підготовлений" if d.kind == "prepared" else "Вхідний",
+            d.number,
+            f"{d.doc_date:%d.%m.%Y}",
+            d.summary,
+            d.executor.name if d.executor else "",
+            ", ".join(p.name for p in d.helpers),
+            "" if d.kind == "prepared" else f"{d.dept_deadline or d.super_deadline:%d.%m.%Y}",
+            d.filing.case_number if d.filing else "",
+            d.state_label,
+            "так" if d.urgent else "",
+        )
+        for d in _with_filings(request, found)
+    )
+    content = workbook([("Реєстр", [*header, "Стан", "Терміново"], rows)])
+    return xlsx(content, f"reiestr-{date.today():%Y%m%d}.xlsx")
+
+
+@router.get("/api/desk")
+def desk(actor: CurrentActor, request: Request) -> list[DocumentOut]:
+    """«Робочий стіл»: every open one the person has to do with."""
+    return _with_filings(request, _flow(request).desk(actor))
+
+
+class LoadOut(BaseModel):
+    person: PersonOut
+    work: int
+    late: int
+    review: int
+    closed: int
+    on_time: int
+
+
+@router.get("/api/workload")
+def workload(
+    actor: CurrentActor, request: Request, start: date | None = None, end: date | None = None
+) -> list[LoadOut]:
+    """«Люди» in «Реєстр»: now, and closed in the period."""
+    return [
+        LoadOut(
+            person=PersonOut.of(x.person),
+            work=x.work,
+            late=x.late,
+            review=x.review,
+            closed=x.closed,
+            on_time=x.on_time,
+        )
+        for x in _flow(request).workload(actor, start, end)
+    ]
+
+
+# --- the bell (redesign.md, rules 14–16) ---
+
+
+class LineOut(BaseModel):
+    id: int
+    document_id: int
+    number: str
+    title: str
+    summary: str
+    at: datetime
+    read: bool
+
+
+class BellOut(BaseModel):
+    unread: int
+    lines: list[LineOut]
+
+
+@router.get("/api/notifications")
+def notifications(actor: CurrentActor, request: Request) -> BellOut:
+    unread, lines = _flow(request).bell(actor)
+    return BellOut(
+        unread=unread,
+        lines=[
+            LineOut(
+                id=x.id,
+                document_id=x.document_id,
+                number=x.number,
+                title=x.title,
+                summary=x.summary,
+                at=x.at,
+                read=x.read,
+            )
+            for x in lines
+        ],
+    )
+
+
+class ReadIn(BaseModel):
+    id: Annotated[int, Field(ge=1, le=2**63 - 1)] | None = None  # None: «Прочитати всі»
+
+
+@router.post("/api/notifications/read", status_code=204)
+def notifications_read(body: ReadIn, actor: CurrentActor, request: Request) -> None:
+    _flow(request).bell_read(actor, body.id)
 
 
 class RegisterIn(BaseModel):
@@ -61,6 +200,7 @@ class RegisterIn(BaseModel):
     super_deadline: date
     addressee_ids: list[Id] = Field(max_length=50)
     urgent: bool = False  # «Терміново» (stages4-7.md, rule 1)
+    summary: str = ""
 
 
 @router.post("/api/documents", status_code=201)
@@ -74,6 +214,7 @@ def register(body: RegisterIn, actor: CurrentActor, request: Request) -> Documen
             body.super_deadline,
             body.addressee_ids,
             body.urgent,
+            body.summary,
         )
     )
 
@@ -121,6 +262,7 @@ class CaseOut(BaseModel):
     classification_id: int | None
     responsible: PersonOut
     waiting: int  # documents still without том or sheets
+    count: int
 
 
 class CaseEntryOut(BaseModel):
@@ -131,6 +273,7 @@ class CaseEntryOut(BaseModel):
     sheets: str
     location: str
     location_label: str
+    summary: str | None  # None: he may not see the document itself
 
 
 class CaseCardOut(CaseOut):
@@ -146,6 +289,7 @@ def _case(view: CaseView) -> CaseOut:
         classification_id=c.classification_id,
         responsible=PersonOut.of(c.responsible),
         waiting=view.waiting,
+        count=view.count,
     )
 
 
@@ -153,6 +297,18 @@ def _case(view: CaseView) -> CaseOut:
 def cases(actor: CurrentActor, request: Request) -> list[CaseOut]:
     """«Справи»: those the person sees (rule 16)."""
     return [_case(v) for v in _book(request).visible(actor)]
+
+
+class CaseIn(BaseModel):
+    number: str = Field(max_length=200)
+    title: str = Field(default="", max_length=600)
+    responsible_id: Id | None = None  # the суперначальник's choice; anybody else: himself
+
+
+@router.post("/api/cases", status_code=201)
+def start_case(body: CaseIn, actor: CurrentActor, request: Request) -> CaseCardOut:
+    case = _book(request).start(actor, body.number, body.title, body.responsible_id)
+    return case_card(case.id, actor, request)
 
 
 class CaseChoice(BaseModel):
@@ -182,6 +338,7 @@ def case_card(case_id: Id, actor: CurrentActor, request: Request) -> CaseCardOut
                 sheets=e.filing.sheets,
                 location=e.filing.location.value,
                 location_label=e.filing.location.label,
+                summary=e.summary,
             )
             for e in view.entries
         ],
