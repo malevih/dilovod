@@ -85,6 +85,7 @@ jobs:
       # npm ci installs exactly package-lock.json and fails if it is out of date.
       - run: npm ci
       - run: npm run lint
+      - run: npm test  # vitest: the shared parts of stage1-shell.md
       - run: npm run build  # tsc -b type-checks first
       - run: npm audit --omit=dev --audit-level=high
 

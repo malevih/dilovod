@@ -1,16 +1,15 @@
-/* Sign-in page: login and password, the program version. */
+/* Sign-in page (stage1-shell.md, rule 7; login 14 on the design canvas, 30.12): a case on a dark
+   desk; its cover swings round behind the sheet, leaving the sign-in. */
 import { useState, type FormEvent } from "react";
 import { api, ApiError, type User } from "../api";
-import { Icon, Spinner } from "../components/ui";
+import { ClearButton, Icon, Logo, Spinner } from "../components/ui";
 import { VersionPill } from "../components/Version";
 
-const okMark = (
-  <span className="mark" style={{ background: "var(--ok-fill)" }}>
-    <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-      <path d="M2 5.2l2 2L8 3" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  </span>
-);
+// the living journal behind the case: made-up rows, never real documents before sign-in
+const WHO = ["Коваль Д.", "Ткач О.", "Мельник А.", "Шевченко А.", "Бондар І.", "Савчук Т.", "Гнатюк В."];
+const RES = ["До виконання", "Доповісти", "До відома", "Опрацювати", "Підготувати відповідь"];
+const FROM = ["Міністерство оборони", "Генеральний штаб", "Командування СП", "Головне управління", "в/ч А0000", "Кабінет Міністрів"];
+const JOURNAL = Array.from({ length: 40 }, (_, i) => [`вх. № ${1300 - i}`, `${String(((i * 7) % 28) + 1).padStart(2, "0")}.12`, FROM[i % FROM.length], RES[(i * 3) % RES.length], WHO[(i * 5) % WHO.length]]);
 
 export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }) {
   const [login, setLogin] = useState("");
@@ -19,6 +18,8 @@ export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }
   const [caps, setCaps] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // the cover is out of the way at once when someone starts typing: no waiting for the motion
+  const [open, setOpen] = useState(false);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -33,65 +34,60 @@ export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }
   };
 
   return (
-    <div className="login">
-      <section className="login-art" aria-hidden="true">
-        <div className="brand" style={{ padding: 0 }}>
-          <span className="brand-mark" style={{ width: 40, height: 40, borderRadius: 12 }}>
-            <Icon name="check" size={22} width={2.2} />
-          </span>
-          <b style={{ fontSize: 20 }}>dilovod</b>
-          <VersionPill />
+    <div className="login3">
+      <div className="login3-desk" aria-hidden="true">
+        <div className="login3-journal">
+          {[...JOURNAL, ...JOURNAL].map((r, i) => (
+            <div key={i} className="login3-row">
+              {r.map((c, j) => (
+                <span key={j}>{c}</span>
+              ))}
+            </div>
+          ))}
         </div>
-        <div className="login-sheet-wrap">
-          <div className="login-sheet-back" />
-          <div className="login-sheet">
-            <div className="line" style={{ alignSelf: "flex-end", width: 120 }} />
-            <div className="line" style={{ alignSelf: "flex-end", width: 90 }} />
-            <div style={{ textAlign: "center", fontSize: 12, fontWeight: 700, margin: "10px 0 4px" }}>РАПОРТ</div>
-            <div className="sheet-row"><div className="line" style={{ width: 70 }} /><span className="slot">Сервер</span><div className="line" style={{ flex: 1 }} />{okMark}</div>
-            <div className="line" />
-            <div className="sheet-row"><div className="line" style={{ width: 40 }} /><span className="slot">48820000-2</span><div className="line" style={{ flex: 1 }} />{okMark}</div>
-            <div className="line" style={{ width: "85%" }} />
-            <div className="sheet-row"><div className="line" style={{ width: 90 }} /><span className="slot">2 200 000,00</span><div className="line" style={{ flex: 1 }} />{okMark}</div>
-            <div className="line" />
-            <div className="sheet-row"><div className="line" style={{ width: 60 }} /><span className="slot" style={{ boxShadow: "0 0 0 2px var(--err-fill)" }}>1110</span><div className="line" style={{ flex: 1 }} /><span className="mark" style={{ background: "var(--err-fill)", color: "#fff", fontSize: 11, fontWeight: 700 }}>!</span></div>
-            <div style={{ margin: "-2px 0 2px 66px", fontSize: 11, color: "var(--err)", fontWeight: 600 }}>КЕКВ у рапорті: 1100</div>
-            <div className="line" style={{ width: "70%" }} />
-            <div className="line" />
-            <div style={{ display: "flex", justifyContent: "space-between", marginTop: 14 }}><div className="line" style={{ width: 110 }} /><span className="slot">ШЕВЧУК С.</span></div>
-          </div>
+        <div className="login3-fade" />
+        <div className="login3-word">Діловод · Діловод</div>
+      </div>
+      <div className="login3-brand">
+        <svg width="26" height="30" viewBox="0 0 26 30" aria-hidden="true">
+          <path d="M1 1h17l7 7v21H1z" fill="var(--panel)" />
+          <path d="M18 1v7h7z" fill="var(--ink-3)" />
+          <path d="M6 13h14M6 18h14M6 23h8" stroke="var(--desk)" strokeWidth="2" />
+          <rect x="17" y="21" width="5" height="5" fill="var(--accent)" />
+        </svg>
+        <b>Діловод</b>
+      </div>
+      <span className="login3-version">
+        <VersionPill />
+      </span>
+      <div className={open ? "book open" : "book"} onKeyDown={() => setOpen(true)} onPointerDown={() => setOpen(true)}>
+        <div className="book-spine" aria-hidden="true">
+          <i style={{ top: 150 }} />
+          <i style={{ top: 440 }} />
         </div>
-        <div style={{ maxWidth: 460 }}>
-          <div style={{ fontSize: 22, fontWeight: 600, lineHeight: 1.3 }}>Кожне жовте поле шаблону звіряється з рапортом</div>
-          <div style={{ fontSize: 14, color: "#B7C4DF", marginTop: 8, lineHeight: 1.5 }}>
-            Суми, коди, дати й підписи у всіх документах пакета перевіряються ще до того, як їх побачить погоджувач.
-          </div>
-        </div>
-      </section>
-
-      <section className="login-form">
-        <form onSubmit={submit} style={{ width: "100%", maxWidth: 380, display: "flex", flexDirection: "column", gap: 20 }}>
-          <div>
-            <h1 style={{ fontSize: 26 }}>Вхід</h1>
-            <p style={{ margin: "6px 0 0", color: "var(--muted)" }}>Обліковий запис видає адміністратор.</p>
+        <form className="book-page" onSubmit={submit} aria-label="Вхід">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 8 }}>
+            <div>
+              <div className="muted">облік документів</div>
+              <h1>Вхід</h1>
+            </div>
+            <i className="stamp-sq" aria-hidden="true" />
           </div>
           <label className="field">
             Логін
             <span className="box">
-              <span className="ic"><Icon name="user" /></span>
-              <input value={login} onChange={(e) => setLogin(e.target.value)} placeholder="ваш логін" autoComplete="username" autoFocus required aria-invalid={!!error} aria-describedby={error ? "login-err" : undefined} />
+              <input value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" autoFocus required aria-invalid={!!error} aria-describedby={error ? "login-err" : undefined} />
+              {login && <ClearButton label="Очистити логін" onClick={() => setLogin("")} />}
             </span>
           </label>
           <label className="field">
             Пароль
             <span className="box">
-              <span className="ic"><Icon name="lock" /></span>
               <input
                 type={show ? "text" : "password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 onKeyUp={(e) => setCaps(e.getModifierState("CapsLock"))}
-                placeholder="пароль"
                 autoComplete="current-password"
                 required
                 aria-invalid={!!error}
@@ -101,24 +97,55 @@ export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }
                 <Icon name={show ? "eye" : "eyeOff"} />
               </button>
             </span>
-            {caps && <span style={{ fontSize: 12, fontWeight: 500, color: "var(--warn)" }}>Увімкнено Caps Lock</span>}
+            {caps && <span className="field-error">Увімкнено Caps Lock</span>}
           </label>
           {error && (
             <div id="login-err" className="alert err" role="alert">
-              <b>!</b>
               <span>{error}</span>
             </div>
           )}
-          <button className="btn1" style={{ height: 48, borderRadius: 12, fontSize: 15 }} disabled={busy} aria-busy={busy}>
-            {busy && <Spinner />}
-            {busy ? "Перевіряємо…" : "Увійти"}
+          <button className="login2-go" disabled={busy} aria-busy={busy}>
+            <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              {busy && <Spinner />}
+              {busy ? "Перевіряємо…" : "Увійти"}
+            </span>
+            <span aria-hidden="true">↵</span>
           </button>
-          <p style={{ margin: "-6px 0 0", textAlign: "center", fontSize: 13, color: "var(--muted)" }}>Забули пароль? Зверніться до адміністратора.</p>
+          <p className="muted" style={{ margin: "auto 0 0", fontSize: 14, lineHeight: 1.5 }}>
+            Обліковий запис видає адміністратор. Забули пароль — він скине його.
+          </p>
         </form>
-        <p style={{ margin: 0, maxWidth: 380, width: "100%", color: "var(--muted)", fontSize: 12 }}>
-          Сеанс діє робочий день (у адміністратора — 2 години). Кожен вхід записується в журнал аудиту.
-        </p>
-      </section>
+        <div className="book-cover" aria-hidden="true">
+          <div className="book-back" />
+          <div className="book-front">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+              <div>
+                <div className="muted">облік документів</div>
+                <b className="title">
+                  Справа
+                  <br />
+                  «Вхід»
+                </b>
+              </div>
+              <i className="stamp-sq" style={{ width: 40, height: 40 }} />
+            </div>
+            <div className="book-line" style={{ marginTop: 24 }}>
+              <span>Розпочато</span>
+              <b>{new Date().toLocaleDateString("uk-UA")}</b>
+              <span style={{ marginLeft: "auto" }}>Том</span>
+              <b>1</b>
+            </div>
+            <div className="book-line">
+              <span>Зберігати</span>
+              <b>постійно</b>
+            </div>
+            <div style={{ marginTop: "auto", display: "flex", alignItems: "center", gap: 12 }}>
+              <Logo size={36} />
+              <b style={{ fontSize: 22 }}>Діловод</b>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

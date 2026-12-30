@@ -1,5 +1,5 @@
 // Small pieces shared by every page; they look exactly like the agreed mockup.
-import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type HTMLAttributes, type ReactNode } from "react";
 
 /* --- icons (inline SVG: offline, no icon font) ------------------------------------ */
 
@@ -29,6 +29,8 @@ export type IconName =
   | "msg"
   | "back"
   | "chevron"
+  | "down"
+  | "calendar"
   | "help"
   | "bell"
   | "chart"
@@ -159,6 +161,8 @@ const PATHS: Record<IconName, ReactNode> = {
   msg: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />,
   back: <path d="M19 12H5M12 19l-7-7 7-7" />,
   chevron: <path d="M9 6l6 6-6 6" />,
+  down: <path d="M6 9l6 6 6-6" />,
+  calendar: <path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4" />,
   chart: (
     <>
       <path d="M3 3v18h18" />
@@ -213,10 +217,40 @@ export function Icon({ name, size = 18, width = 2 }: { name: IconName; size?: nu
 
 /* --- buttons ----------------------------------------------------------------------- */
 
+/** Two to four views of one list, as in Еталон: a grey track, the picked one white; the white
+ *  slides to the new pick. */
+export function Seg<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void }) {
+  const at = Math.max(0, options.findIndex((o) => o.value === value));
+  return (
+    <div className="seg2" role="group" aria-label={label} style={{ ["--n" as string]: options.length, ["--at" as string]: at }}>
+      <i aria-hidden="true" />
+      {options.map((o) => (
+        <button key={o.value} type="button" className={o.value === value ? "on" : undefined} aria-pressed={o.value === value} onClick={() => onChange(o.value)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The mark: a sheet with lines and the blue stamp (mockup 30.12). Colours from theme.css. */
+export function Logo({ size = 30, draw = false }: { size?: number; draw?: boolean }) {
+  return (
+    <svg width={(size * 26) / 30} height={size} viewBox="0 0 26 30" aria-hidden="true" className={draw ? "logo draw" : "logo"}>
+      <path d="M1 1h17l7 7v21H1z" fill="var(--ink)" />
+      <path d="M18 1v7h7z" fill="var(--ink-3)" />
+      <path className="lines" d="M6 13h14M6 18h14M6 23h8" stroke="var(--panel)" strokeWidth="2" pathLength={1} />
+      <rect className="stamp" x="17" y="21" width="5" height="5" fill="var(--accent)" />
+    </svg>
+  );
+}
+
 export function ClearButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <button type="button" className="clear" aria-label={label} onClick={onClick}>
-      <Icon name="x" size={16} />
+      <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" stroke="currentColor" strokeWidth="1.6">
+        <path d="M1 1l8 8M9 1 1 9" />
+      </svg>
     </button>
   );
 }
@@ -274,6 +308,7 @@ export function SearchBox({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-label={label}
+        data-search=""
       />
       {value && (
         <ClearButton
@@ -303,8 +338,8 @@ export function SortHeader({
   dir: SortDir;
   onClick: () => void;
 }) {
-  const up = active ? (dir > 0 ? "var(--blue)" : "transparent") : "var(--faint)";
-  const down = active ? (dir < 0 ? "var(--blue)" : "transparent") : "var(--faint)";
+  const up = active ? (dir > 0 ? "var(--ink)" : "transparent") : "var(--line-strong)";
+  const down = active ? (dir < 0 ? "var(--ink)" : "transparent") : "var(--line-strong)";
   return (
     <th aria-sort={active ? (dir > 0 ? "ascending" : "descending") : "none"}>
       <button type="button" className="sort" onClick={onClick}>
@@ -378,16 +413,25 @@ export function usePages<T>(rows: T[]) {
       )}
     </>
   );
-  return { shown, footer, reset: () => setPage(0) };
+  const reset = useCallback(() => setPage(0), []);
+  return { shown, footer, reset };
 }
 
-/* --- modal: focus stays inside, Esc and a click outside close it -------------------- */
+/* --- modal: focus stays inside; Esc and a click outside close it, but ask first when something
+   was changed (stage1-shell.md, rule 8). Only the top one of several open modals hears Esc. --- */
+
+// the order of opening, counted while rendering: a parent renders before the dialog it opens,
+// but its effects run after — so the effect order cannot tell which one is on top
+let opened = 0;
+const openModals = new Set<number>();
 
 export function Modal({
   title,
   subtitle,
   width = 760,
   onClose,
+  dirty = false,
+  onSave,
   footer,
   children,
   role = "dialog",
@@ -396,15 +440,27 @@ export function Modal({
   subtitle?: ReactNode;
   width?: number;
   onClose: () => void;
+  /** changed since it opened: closing asks «Закрити без збереження?», and so does closing the tab */
+  dirty?: boolean;
+  /** Ctrl+Enter */
+  onSave?: () => void;
   footer?: ReactNode;
   children: ReactNode;
   role?: "dialog" | "alertdialog";
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const close = useRef(onClose);
-  close.current = onClose;
+  const [order] = useState(() => ++opened);
+  const titleId = useId(); // a dialog may open another: each needs its own title id
+  const [asking, setAsking] = useState(false);
+  const latest = useRef({ onClose, onSave, dirty });
+  latest.current = { onClose, onSave, dirty };
+  const tryClose = useCallback(() => {
+    if (latest.current.dirty) setAsking(true);
+    else latest.current.onClose();
+  }, []);
 
   useEffect(() => {
+    openModals.add(order);
     const opener = document.activeElement as HTMLElement | null;
     const focusable = () =>
       Array.from(
@@ -414,7 +470,17 @@ export function Modal({
       );
     (focusable().find((el) => el.tagName !== "BUTTON" || !el.classList.contains("x")) ?? box.current)?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close.current();
+      if (order !== Math.max(...openModals)) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        tryClose();
+        return;
+      }
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && latest.current.onSave) {
+        e.preventDefault();
+        latest.current.onSave();
+        return;
+      }
       if (e.key !== "Tab") return;
       const items = focusable();
       if (!items.length) return;
@@ -431,37 +497,67 @@ export function Modal({
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
+      openModals.delete(order);
       opener?.focus?.();
     };
-  }, []);
+  }, [tryClose, order]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const keep = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", keep);
+    return () => window.removeEventListener("beforeunload", keep);
+  }, [dirty]);
 
   return (
-    <div className="overlay">
-      <div className="overlay-bg" onClick={() => close.current()} aria-hidden="true" />
-      <div ref={box} className="dialog" role={role} aria-modal="true" aria-labelledby="dialog-title" style={{ maxWidth: width }} tabIndex={-1}>
+    <div className={role === "alertdialog" ? "overlay center" : "overlay"}>
+      <div className="overlay-bg" onClick={tryClose} aria-hidden="true" />
+      <div ref={box} className="dialog" role={role} aria-modal="true" aria-labelledby={titleId} style={{ maxWidth: width }} tabIndex={-1}>
         <div className="dialog-head">
           <div style={{ flex: 1 }}>
-            <h2 id="dialog-title">{title}</h2>
+            <h2 id={titleId}>{title}</h2>
             {subtitle && <p>{subtitle}</p>}
           </div>
-          <button type="button" className="x" aria-label="Закрити" onClick={() => close.current()}>
+          <button type="button" className="x" aria-label="Закрити" onClick={tryClose}>
             <Icon name="x" size={16} />
           </button>
         </div>
         <div className="dialog-body">{children}</div>
         {footer && <div className="dialog-foot">{footer}</div>}
       </div>
+      {/* in front of the form, not under it: the question must be where the eyes are (30.12) */}
+      {asking && (
+        <Modal
+          title="Закрити без збереження?"
+          role="alertdialog"
+          width={420}
+          onClose={() => setAsking(false)}
+          footer={
+            <>
+              <span className="spacer" />
+              <button type="button" className="btn2" autoFocus onClick={() => setAsking(false)}>
+                Ні, повернутися
+              </button>
+              <button type="button" className="btn1 btn-danger" onClick={() => onClose()}>
+                Закрити
+              </button>
+            </>
+          }
+        >
+          <p style={{ margin: 0 }}>Введене не збережеться.</p>
+        </Modal>
+      )}
     </div>
   );
 }
 
-/* --- toast with «Повернути»: 8 s, paused while the pointer is on it ------------------ */
+/* --- toast with «Скасувати»: 10 s, paused while the pointer is on it (rule 10) ---------- */
 
 export function Toast({ text, action, onAction, onDone }: { text: string; action?: string; onAction?: () => void; onDone: () => void }) {
   const [hover, setHover] = useState(false);
   useEffect(() => {
     if (hover) return;
-    const timer = window.setTimeout(onDone, 8000);
+    const timer = window.setTimeout(onDone, 10_000);
     return () => window.clearTimeout(timer);
   }, [hover, onDone]);
   return (

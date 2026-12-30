@@ -26,3 +26,43 @@ export function limitsText(role: Role): string {
 
 /** 1.8: officers up to полковник (backend domain/users.py RANKS, the same order). */
 export const RANKS = ["молодший лейтенант", "лейтенант", "старший лейтенант", "капітан", "майор", "підполковник", "полковник"];
+
+/* --- dates as the API gives them (ISO «2026-12-30») and as people write them («30.12.2026») --- */
+
+const pad = (n: number) => String(n).padStart(2, "0");
+export const isoOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+/** Local midnight of an ISO day (``new Date("2026-12-30")`` would be UTC). */
+export const dateOf = (iso: string) => {
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  return new Date(y, m - 1, d);
+};
+export const todayIso = () => isoOf(new Date());
+export const dmy = (iso: string | null) => (iso ? iso.slice(0, 10).split("-").reverse().join(".") : "—");
+export const addDays = (iso: string, n: number) => {
+  const d = dateOf(iso);
+  d.setDate(d.getDate() + n);
+  return isoOf(d);
+};
+/** Whole days from today: negative — already past. */
+export const daysLeft = (iso: string) => Math.round((dateOf(iso).getTime() - dateOf(todayIso()).getTime()) / 86_400_000);
+
+/** «30.12.2026» → ISO; ``null`` while incomplete; ``"bad"`` for a day that does not exist. */
+export function parseDmy(text: string): string | null | "bad" {
+  const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(text);
+  if (!m) return null;
+  const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const date = new Date(y, mo - 1, d);
+  return date.getFullYear() === y && date.getMonth() === mo - 1 && date.getDate() === d ? isoOf(date) : "bad";
+}
+
+/** Digits typed or pasted → «дд.мм.рррр» with the dots put in. */
+export function maskDmy(text: string): string {
+  const digits = text.replace(/\D/g, "").slice(0, 8);
+  return [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4)].filter(Boolean).join(".");
+}
+
+/** Document numbers are always written with the sign (stage1-shell.md, rule 3). */
+export const docNo = (number: string) => `№ ${number}`;
+
+/** What went wrong, in the words the server or the browser gave. */
+export const message = (e: unknown) => (e instanceof Error ? e.message : String(e));

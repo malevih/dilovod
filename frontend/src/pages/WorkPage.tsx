@@ -1,81 +1,83 @@
 /* Документи: Огляд / Документи / Мої документи / Справи on the real API
-   (docs/contracts/two-chiefs.md, prepared-and-cases.md). Who may do what is decided by the
-   server; the buttons here only hide what certainly would be refused. */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import {
-  api,
-  ApiError,
-  type CaseCard,
-  type CaseRow,
-  type DictionaryItem,
-  type Doc,
-  type DocFields,
-  type Location,
-  type PersonPick,
-  type User,
-} from "../api";
-import { compare, Loading, Modal, SearchBox, SortHeader, useSort } from "../components/ui";
+   (docs/contracts/two-chiefs.md, prepared-and-cases.md), built from the shared parts of
+   stage1-shell.md. Who may do what is decided by the server; the buttons here only hide what
+   certainly would be refused. */
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { api, type CaseCard, type CaseRow, type DictionaryItem, type Doc, type DocFields, type Location, type Person, type PersonPick, type User } from "../api";
+import { DataTable, type Column } from "../components/DataTable";
+import { DateField, Field, NumberField, TextField } from "../components/form";
+import { useAction, useForm } from "../components/hooks";
+import { PeoplePicker } from "../components/PeoplePicker";
+import { ClearButton, Loading, Modal, Seg } from "../components/ui";
+import { daysLeft, dmy, docNo, message, todayIso } from "../lib";
 
-const RED_DAYS = 5; // «Залишилось N дн.» from here on
-const muted = { color: "var(--muted)", fontSize: 13 } as const;
+const SOON_DAYS = 5; // «Залишилось N дн.» from here on
 const OVERSEER = (u: User) => u.role === "superchief" || u.role === "admin";
-
-const todayIso = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
-const days = (iso: string) => Math.round((Date.parse(iso) - Date.parse(todayIso())) / 86_400_000);
-const dmy = (iso: string | null) => (iso ? iso.slice(0, 10).split("-").reverse().join(".") : "—");
 const deadlineOf = (d: Doc) => d.dept_deadline ?? d.super_deadline;
 
-type Tone = { label: string; fg: string; bg: string; order: number; row?: string };
+type Tone = { label: string; cls: string; order: number; row?: string };
 
-/** The colour comes from what is already there (docs/domain.md, «Строки і кольори»). */
+/** Red only for прострочено, yellow only for «без виконавця» (stage1-shell.md, rule 1). */
 function tone(d: Doc): Tone {
-  if (d.state === "prepared") return { label: "Підготовлено", fg: "#475467", bg: "var(--none-bg)", order: 7 };
-  if (d.state === "closed") return { label: "Закрито", fg: "#475467", bg: "var(--none-bg)", order: 6 };
-  if (d.state === "review") return { label: "На перевірці", fg: "var(--man)", bg: "var(--man-bg)", order: 5 };
-  if (d.state === "unassigned") return { label: "Без виконавця", fg: "var(--warn)", bg: "var(--warn-bg)", order: 1 };
-  const left = days(deadlineOf(d));
-  if (left < 0) return { label: `Прострочено на ${-left} дн.`, fg: "#fff", bg: "var(--err)", order: 0, row: "#fde8e7" };
-  if (left <= RED_DAYS) return { label: `Залишилось ${left} дн.`, fg: "var(--err)", bg: "var(--err-bg)", order: 2 };
-  return { label: "В роботі", fg: "var(--blue)", bg: "var(--blue-bg)", order: 3 };
+  if (d.state === "prepared") return { label: "Підготовлено", cls: "", order: 7, row: "done" };
+  if (d.state === "closed") return { label: "Закрито", cls: "", order: 6, row: "done" };
+  if (d.state === "review") return { label: "На перевірці", cls: "", order: 5 };
+  if (d.state === "unassigned") return { label: "Без виконавця", cls: "wait", order: 1 };
+  const left = daysLeft(deadlineOf(d));
+  if (left < 0) return { label: `Прострочено на ${-left} дн.`, cls: "late", order: 0, row: "late" };
+  if (left <= SOON_DAYS) return { label: `Залишилось ${left} дн.`, cls: "", order: 2 };
+  return { label: "В роботі", cls: "", order: 3 };
 }
 
 function doneNote(d: Doc): string | null {
   if (!d.done_at || d.kind === "prepared") return null;
-  const ahead = days(deadlineOf(d)) - days(d.done_at.slice(0, 10));
+  const ahead = daysLeft(deadlineOf(d)) - daysLeft(d.done_at.slice(0, 10));
   return ahead >= 0 ? `виконано ${dmy(d.done_at)}, за ${ahead} дн. до строку` : `виконано ${dmy(d.done_at)}, із запізненням ${-ahead} дн.`;
 }
 
-const Pill = ({ t }: { t: Tone }) => (
-  <span className="pill" style={{ color: t.fg, background: t.bg, whiteSpace: "nowrap" }}>
-    {t.label}
-  </span>
-);
-const NoDate = ({ d }: { d: Doc }) => (
-  <>
-    <b>{d.number}</b>
-    <div style={muted}>
-      {dmy(d.doc_date)}
-      {d.kind === "prepared" && " · підготовлений"}
-    </div>
-  </>
-);
-const Summary = ({ d }: { d: Doc }) =>
-  d.summary ? <>{d.summary}</> : <span style={{ ...muted, fontStyle: "italic" }}>стислий зміст ще не заповнено</span>;
-const FilingCell = ({ d }: { d: Doc }) =>
-  d.filing ? (
-    <span title={`Відповідальний за справу: ${d.filing.responsible.name}`}>
-      {d.filing.case_number}
-      <div style={muted}>{d.filing.volume ? `т. ${d.filing.volume}, арк. ${d.filing.sheets || "—"}` : "том і аркуші — ще ні"}</div>
+const State = ({ t }: { t: Tone }) => <span className={`state ${t.cls}`}>{t.label}</span>;
+const Sub = ({ children }: { children: ReactNode }) => <div className="muted" style={{ fontSize: 13 }}>{children}</div>;
+const No = ({ d }: { d: Doc }) => <span className="docno">{docNo(d.number)}</span>;
+const Cut = ({ text, empty = "—" }: { text: string; empty?: string }) =>
+  text ? (
+    <span className="cut" title={text}>
+      {text}
     </span>
   ) : (
-    <span style={muted}>—</span>
+    <span className="muted">{empty}</span>
+  );
+const Summary = ({ d }: { d: Doc }) => <Cut text={d.summary} empty="стислий зміст ще не заповнено" />;
+const FilingCell = ({ d }: { d: Doc }) =>
+  d.filing ? (
+    <span title={d.filing.volume ? `т. ${d.filing.volume}, арк. ${d.filing.sheets || "—"} · відповідальний ${d.filing.responsible.name}` : `том і аркуші ще не вписано · відповідальний ${d.filing.responsible.name}`}>
+      {d.filing.case_number}
+    </span>
+  ) : (
+    <span className="muted">—</span>
+  );
+/** A person in a row: a click shows only their documents (30.12). */
+const Who = ({ p, onPick }: { p: Person | null; onPick?: (p: Person) => void }) =>
+  !p ? (
+    <span className="muted">не призначено</span>
+  ) : onPick ? (
+    <button
+      type="button"
+      className="who-link"
+      title={`Показати документи: ${p.name}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        onPick({ id: p.id, name: p.name });
+      }}
+    >
+      {p.name}
+    </button>
+  ) : (
+    <>{p.name}</>
   );
 
 type Lists = { items: DictionaryItem[]; people: PersonPick[]; docs: Doc[] };
 const nameOf = (items: DictionaryItem[], id: number | null) => (id ? items.find((i) => i.id === id)?.name ?? "—" : null);
+const docText = (d: Doc) => `${d.number} ${d.summary} ${d.executor?.name ?? ""} ${d.chief?.name ?? ""}`;
 
 type View = "overview" | "docs" | "mine" | "cases";
 
@@ -87,6 +89,11 @@ export default function WorkPage({ user }: { user: User }) {
   const [failed, setFailed] = useState("");
   const [open, setOpen] = useState<Doc | null>(null);
   const [adding, setAdding] = useState(false);
+  const [who, setWho] = useState<Person | null>(null);
+  const showPerson = (p: Person) => {
+    setWho(p);
+    setView("docs");
+  };
 
   const reload = useCallback(async () => {
     try {
@@ -95,35 +102,33 @@ export default function WorkPage({ user }: { user: User }) {
       setMine(my);
       setFailed("");
     } catch (e) {
-      setFailed(e instanceof Error ? e.message : String(e));
+      setFailed(message(e));
     }
   }, [q]);
   useEffect(() => {
-    document.title = "Документи — dilovod";
+    document.title = "Документи — Діловод";
   }, []);
   useEffect(() => {
     const t = setTimeout(reload, 250);
     return () => clearTimeout(t);
   }, [reload]);
 
+  const working = mine.filter((d) => d.state === "work").length;
   const tabs: [View, string][] = [
     ["overview", "Огляд"],
     ["docs", "Документи"],
-    ["mine", `Мої документи${mine.filter((d) => d.state === "work").length ? ` (${mine.filter((d) => d.state === "work").length})` : ""}`],
+    ["mine", `Мої документи${working ? ` (${working})` : ""}`],
     ["cases", "Справи"],
   ];
-  const known = useMemo(() => new Map([...(lists?.docs ?? []), ...mine].map((d) => [d.id, d.number])), [lists, mine]);
   const changed = async (doc?: Doc) => {
     await reload();
     if (doc) setOpen(doc);
   };
   return (
     <>
-      <header className="topbar with-tabs">
+      <header className="topbar">
         <div>
-          <div className="eyebrow">
-            {user.name} · {user.role_label} · сьогодні {dmy(todayIso())}
-          </div>
+          <div className="eyebrow">сьогодні {dmy(todayIso())}</div>
           <h1 id="page-title" tabIndex={-1}>
             {tabs.find(([id]) => id === view)?.[1]}
           </h1>
@@ -131,26 +136,26 @@ export default function WorkPage({ user }: { user: User }) {
         <span className="spacer" />
         {user.role !== "admin" && (
           <button className="btn1" onClick={() => setAdding(true)}>
-            + Додати
+            {OVERSEER(user) ? "+ Зареєструвати вхідний" : "+ Підготовлений"}
           </button>
         )}
-        <nav className="tabs" aria-label="Розділ">
-          {tabs.map(([id, label]) => (
-            <a key={id} href="#" className={view === id ? "active" : ""} onClick={(e) => (e.preventDefault(), setView(id))}>
-              {label}
-            </a>
-          ))}
-        </nav>
       </header>
+      <nav className="tabs" aria-label="Розділ" style={{ padding: "0 32px" }}>
+        {tabs.map(([id, label]) => (
+          <a key={id} href="#" className={view === id ? "active" : ""} aria-current={view === id ? "page" : undefined} onClick={(e) => (e.preventDefault(), setView(id))}>
+            {label}
+          </a>
+        ))}
+      </nav>
       <div className="content">
         {failed && <p className="error" role="alert">{failed}</p>}
         {!lists ? (
           <Loading />
         ) : (
           <>
-            {view === "overview" && <Overview user={user} rows={lists.docs} mine={mine} items={lists.items} onOpen={setOpen} />}
-            {view === "docs" && <DocsTable rows={lists.docs} items={lists.items} known={known} q={q} setQ={setQ} onOpen={setOpen} />}
-            {view === "mine" && <DocsTable rows={mine} items={lists.items} known={known} title="Де я виконавець або автор" onOpen={setOpen} />}
+            {view === "overview" && <Overview user={user} rows={lists.docs} mine={mine} onOpen={setOpen} onPerson={showPerson} />}
+            {view === "docs" && <DocsTable rows={lists.docs} q={q} setQ={setQ} who={who} setWho={setWho} onOpen={setOpen} />}
+            {view === "mine" && <DocsTable rows={mine} title="Де я виконавець або автор" onOpen={setOpen} />}
             {view === "cases" && <Cases user={user} people={lists.people} onChanged={reload} />}
           </>
         )}
@@ -171,210 +176,176 @@ export default function WorkPage({ user }: { user: User }) {
   );
 }
 
-function Overview({ user, rows, mine, items, onOpen }: { user: User; rows: Doc[]; mine: Doc[]; items: DictionaryItem[]; onOpen: (d: Doc) => void }) {
+function Overview({ user, rows, mine, onOpen, onPerson }: { user: User; rows: Doc[]; mine: Doc[]; onOpen: (d: Doc) => void; onPerson: (p: Person) => void }) {
   const employee = user.role === "user";
   const base = (employee ? mine : rows).filter((d) => d.kind === "incoming");
   const count = (order: number) => base.filter((d) => tone(d).order === order).length;
+  // colour only where it means something: the blue on what waits for this person
   const tiles: [string, number, string][] = employee
     ? [
-        ["В роботі", base.filter((d) => d.state === "work").length, "var(--blue)"],
-        ["Строк спливає", count(2), "var(--err)"],
-        ["Прострочено", count(0), "var(--err)"],
-        ["Без стислого змісту", base.filter((d) => d.state === "work" && !d.summary).length, "var(--warn)"],
+        ["В роботі", base.filter((d) => d.state === "work").length, "var(--accent)"],
+        ["Строк спливає", count(2), "var(--ink)"],
+        ["Прострочено", count(0), "var(--late)"],
+        ["Без стислого змісту", base.filter((d) => d.state === "work" && !d.summary).length, "var(--ink)"],
       ]
     : [
-        ["Без виконавця", count(1), "var(--warn)"],
-        ["В роботі", count(3), "var(--blue)"],
-        ["Строк спливає", count(2), "var(--err)"],
-        ["Прострочено", count(0), "var(--err)"],
-        ["На перевірці", count(5), "var(--man)"],
+        ["Без виконавця", count(1), "var(--wait-ink)"],
+        ["В роботі", count(3), "var(--ink)"],
+        ["Строк спливає", count(2), "var(--ink)"],
+        ["Прострочено", count(0), "var(--late)"],
+        ["На перевірці", count(5), "var(--accent)"],
       ];
-  const urgent = base.filter((d) => tone(d).order <= 2 || (!employee && d.state === "review")).sort((a, b) => tone(a).order - tone(b).order);
-  const people = employee ? [] : Array.from(new Set(base.map((d) => d.executor?.name).filter((x): x is string => !!x)));
+  const urgent = base.filter((d) => tone(d).order <= 2 || (!employee && d.state === "review"));
+  const people = employee ? [] : [...new Map(base.flatMap((d) => (d.executor ? [[d.executor.id, d.executor] as const] : []))).values()];
+  const per = (p: Person, o: number) => base.filter((d) => d.executor?.id === p.id && tone(d).order === o).length;
+  const urgentCols: Column<Doc>[] = [
+    { key: "no", label: "№", render: (d) => <No d={d} />, sort: (d) => d.number },
+    { key: "date", label: "Дата", render: (d) => <span className="num">{dmy(d.doc_date)}</span>, sort: (d) => d.doc_date },
+    { key: "what", label: "Стислий зміст", render: (d) => <Summary d={d} /> },
+    { key: "deadline", label: "Строк", render: (d) => <span className="num">{dmy(deadlineOf(d))}</span>, sort: (d) => deadlineOf(d) },
+    ...(employee ? [] : [{ key: "who", label: "Виконавець", render: (d: Doc) => <Who p={d.executor} onPick={onPerson} />, sort: (d: Doc) => d.executor?.name ?? "" }]),
+    { key: "state", label: "Стан", render: (d) => <State t={tone(d)} />, sort: (d) => tone(d).order },
+  ];
   return (
     <>
       <div style={{ display: "grid", gridTemplateColumns: `repeat(${tiles.length}, minmax(0, 1fr))`, gap: 14 }}>
         {tiles.map(([label, n, color]) => (
           <div key={label} className="kpi">
-            <span style={muted}>{label}</span>
-            <b style={{ fontSize: 30, color: n ? color : "var(--ink)" }}>{n}</b>
+            <span className="muted">{label}</span>
+            <b className="num" style={{ fontSize: 30, fontFamily: "var(--mono)", color: n ? color : "var(--ink-3)" }}>
+              {n}
+            </b>
           </div>
         ))}
       </div>
-      <Card title={employee ? "Що треба зробити першим" : "Потребує уваги"}>
-        {urgent.length === 0 ? (
-          <p style={{ ...muted, padding: "0 20px 16px" }}>Нічого термінового.</p>
-        ) : (
-          <table className="tbl">
-            <tbody>
-              {urgent.map((d) => (
-                <tr key={d.id} style={{ background: tone(d).row, cursor: "pointer" }} onClick={() => onOpen(d)}>
-                  <td style={{ width: 110 }}>
-                    <NoDate d={d} />
-                  </td>
-                  <td>
-                    <Summary d={d} />
-                    <div style={muted}>
-                      {nameOf(items, d.resolution_id) ?? "без резолюції"} · строк {dmy(deadlineOf(d))}
-                    </div>
-                  </td>
-                  {!employee && <td>{d.executor?.name ?? <span style={muted}>виконавця не призначено</span>}</td>}
-                  <td style={{ textAlign: "right" }}>
-                    <Pill t={tone(d)} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Card>
+      <DataTable
+        title={employee ? "Що треба зробити першим" : "Потребує уваги"}
+        rows={urgent}
+        columns={urgentCols}
+        rowKey={(d) => d.id}
+        match={docText}
+        placeholder="№ або стислий зміст"
+        searchLabel="Пошук серед термінових"
+        initialSort={{ key: "state", dir: 1 }}
+        onRow={onOpen}
+        rowClass={(d) => tone(d).row}
+        empty="Нічого термінового."
+      />
       {people.length > 0 && (
-        <Card title="По людях">
-          <table className="tbl">
-            <thead>
-              <tr>
-                <th>Виконавець</th>
-                <th>У роботі</th>
-                <th>Строк спливає</th>
-                <th>Прострочено</th>
-                <th>На перевірці</th>
-              </tr>
-            </thead>
-            <tbody>
-              {people.map((p) => {
-                const theirs = base.filter((d) => d.executor?.name === p);
-                const n = (o: number) => theirs.filter((d) => tone(d).order === o).length;
-                return (
-                  <tr key={p} style={{ background: n(0) ? "#fde8e7" : undefined }}>
-                    <td>
-                      <b>{p}</b>
-                    </td>
-                    <td>{n(3)}</td>
-                    <td>{n(2)}</td>
-                    <td>{n(0)}</td>
-                    <td>{n(5)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </Card>
+        <DataTable
+          title="По людях"
+          rows={people}
+          rowKey={(p) => p.id}
+          match={(p) => p.name}
+          placeholder="Прізвище"
+          searchLabel="Пошук людини"
+          initialSort={{ key: "late", dir: -1 }}
+          onRow={onPerson}
+          rowClass={(p) => (per(p, 0) ? "late" : undefined)}
+          empty="—"
+          columns={[
+            { key: "who", label: "Виконавець", render: (p) => <b>{p.name}</b>, sort: (p) => p.name },
+            { key: "work", label: "У роботі", render: (p) => per(p, 3), sort: (p) => per(p, 3) },
+            { key: "soon", label: "Строк спливає", render: (p) => per(p, 2), sort: (p) => per(p, 2) },
+            { key: "late", label: "Прострочено", render: (p) => per(p, 0), sort: (p) => per(p, 0) },
+            { key: "review", label: "На перевірці", render: (p) => per(p, 5), sort: (p) => per(p, 5) },
+          ]}
+        />
       )}
     </>
   );
 }
 
-function Card({ title, right, children }: { title: string; right?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="card" style={{ overflow: "hidden" }}>
-      <div className="card-head">
-        <h2>{title}</h2>
-        {right}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-type Key = "no" | "deadline" | "state";
+type Kind = "incoming" | "prepared";
 
 function DocsTable({
-  rows: all,
-  items,
-  known,
+  rows,
   q,
   setQ,
+  who,
+  setWho,
   title = "Усі документи, які я бачу",
   onOpen,
 }: {
   rows: Doc[];
-  items: DictionaryItem[];
-  known: Map<number, string>; // document numbers by id, for the link to a prepared one
   q?: string;
   setQ?: (q: string) => void;
+  who?: Person | null;
+  setWho?: (p: Person | null) => void;
   title?: string;
   onOpen: (d: Doc) => void;
 }) {
-  const sort = useSort<Key>("state", 1);
-  const rows = useMemo(() => {
-    const key: Record<Key, (d: Doc) => string | number> = { no: (d) => d.number, deadline: (d) => deadlineOf(d), state: (d) => tone(d).order };
-    return [...all].sort((a, b) => compare(key[sort.key](a), key[sort.key](b)) * sort.dir);
-  }, [all, sort.key, sort.dir]);
+  const [kind, setKind] = useState<Kind>("incoming");
+  const ofKind = rows.filter((d) => d.kind === kind);
+  const shown = who ? ofKind.filter((d) => d.executor?.id === who.id) : ofKind;
+  const n = (k: Kind) => rows.filter((d) => d.kind === k && (!who || d.executor?.id === who.id)).length;
+  const common: Column<Doc>[] = [
+    { key: "no", label: "№", render: (d) => <No d={d} />, sort: (d) => d.number },
+    { key: "date", label: "Дата", render: (d) => <span className="num">{dmy(d.doc_date)}</span>, sort: (d) => d.doc_date },
+    { key: "what", label: "Стислий зміст", render: (d) => <Summary d={d} /> },
+  ];
+  const tail: Column<Doc>[] = [
+    { key: "case", label: "Справа", render: (d) => <FilingCell d={d} />, sort: (d) => d.filing?.case_number ?? "" },
+    { key: "state", label: "Стан", render: (d) => <State t={tone(d)} />, sort: (d) => tone(d).order },
+  ];
+  const columns: Column<Doc>[] =
+    kind === "incoming"
+      ? [
+          ...common,
+          { key: "deadline", label: "Строк", render: (d) => <span className="num">{dmy(deadlineOf(d))}</span>, sort: (d) => deadlineOf(d) },
+          { key: "who", label: "Виконавець", render: (d) => <Who p={d.executor} onPick={setWho ?? undefined} />, sort: (d) => d.executor?.name ?? "" },
+          ...tail,
+        ]
+      : [
+          ...common,
+          { key: "who", label: "Автор", render: (d) => <Who p={d.executor} onPick={setWho ?? undefined} />, sort: (d) => d.executor?.name ?? "" },
+          { key: "chief", label: "Начальник", render: (d) => d.chief?.name ?? "—", sort: (d) => d.chief?.name ?? "" },
+          ...tail,
+        ];
   return (
-    <Card title={title} right={setQ && <SearchBox value={q ?? ""} onChange={setQ} placeholder="№ або стислий зміст" label="Пошук документа" width={300} />}>
-      {rows.length === 0 ? (
-        <p style={{ ...muted, padding: "0 20px 16px" }}>{q ? "Нічого не знайдено." : "Документів поки немає."}</p>
-      ) : (
-        <table className="tbl">
-          <thead>
-            <tr>
-              <SortHeader label="№ / дата" active={sort.key === "no"} dir={sort.dir} onClick={() => sort.toggle("no")} />
-              <th>Гриф</th>
-              <th>Стислий зміст / резолюція</th>
-              <SortHeader label="Строк" active={sort.key === "deadline"} dir={sort.dir} onClick={() => sort.toggle("deadline")} />
-              <th>Розписано → виконавець</th>
-              <th style={{ minWidth: 220 }}>Результат</th>
-              <th>Справа</th>
-              <SortHeader label="Стан" active={sort.key === "state"} dir={sort.dir} onClick={() => sort.toggle("state")} />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((d) => (
-              <tr key={d.id} style={{ background: tone(d).row, cursor: "pointer" }} onClick={() => onOpen(d)}>
-                <td>
-                  <NoDate d={d} />
-                </td>
-                <td>{nameOf(items, d.classification_id) ?? <span style={muted}>—</span>}</td>
-                <td>
-                  <Summary d={d} />
-                  {d.kind === "incoming" && <div style={muted}>{nameOf(items, d.resolution_id) ?? "без резолюції"}</div>}
-                </td>
-                <td style={{ whiteSpace: "nowrap" }}>{d.kind === "incoming" ? dmy(deadlineOf(d)) : "—"}</td>
-                <td>
-                  {d.kind === "prepared" ? (
-                    <>
-                      {d.executor?.name}
-                      <div style={muted}>начальник {d.chief?.name}</div>
-                    </>
-                  ) : (
-                    <>
-                      {d.addressees.map((p) => p.name).join(", ")}
-                      <div style={muted}>{d.executor ? `→ ${d.executor.name}` : "→ не призначено"}</div>
-                    </>
-                  )}
-                </td>
-                <td>
-                  {nameOf(items, d.result_id) ?? <span style={muted}>—</span>}
-                  {d.prepared_id && <div>→ {known.get(d.prepared_id) ?? "підготовлений"}</div>}
-                  {doneNote(d) && <div style={muted}>{doneNote(d)}</div>}
-                </td>
-                <td>
-                  <FilingCell d={d} />
-                </td>
-                <td>
-                  <Pill t={tone(d)} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </Card>
+    <DataTable
+      key={kind}
+      title={title}
+      right={
+        <>
+          {who && setWho && (
+            <span className="filter-chip">
+              {who.name}
+              <ClearButton label={`Показати всіх, не лише ${who.name}`} onClick={() => setWho(null)} />
+            </span>
+          )}
+          <Seg
+            label="Які документи"
+            value={kind}
+            onChange={setKind}
+            options={[
+              { value: "incoming", label: `Вхідні ${n("incoming")}` },
+              { value: "prepared", label: `Підготовлені ${n("prepared")}` },
+            ]}
+          />
+        </>
+      }
+      rows={shown}
+      columns={columns}
+      rowKey={(d) => d.id}
+      match={setQ ? undefined : docText}
+      query={q}
+      onQuery={setQ}
+      placeholder="№ або стислий зміст"
+      searchLabel="Пошук документа"
+      initialSort={{ key: "state", dir: 1 }}
+      onRow={onOpen}
+      rowClass={(d) => tone(d).row}
+      empty={who ? `У ${who.name} таких документів немає.` : "Документів поки немає."}
+    />
   );
 }
 
-const field = (label: string, el: ReactNode, wide = false) => (
-  <label className="field" style={wide ? { gridColumn: "1 / -1" } : undefined}>
-    <span>{label}</span>
-    {el}
-  </label>
-);
 const grid = (children: ReactNode) => <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>{children}</div>;
-const ROLE: Record<string, string> = { superchief: "суперначальник", chief: "начальник", user: "співробітник" };
 
-function Choice({ items, kind, value, onChange, empty = "— не вказано —" }: { items: DictionaryItem[]; kind: string; value: number | null; onChange: (v: number | null) => void; empty?: string }) {
+function Choice({ items, kind, value, onChange, id, empty = "— не вказано —" }: { items: DictionaryItem[]; kind: string; value: number | null; onChange: (v: number | null) => void; id?: string; empty?: string }) {
   return (
-    <select className="sel full" value={value ?? ""} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}>
+    <select id={id} className="sel full input" value={value ?? ""} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}>
       <option value="">{empty}</option>
       {items
         .filter((i) => i.kind === kind)
@@ -387,235 +358,230 @@ function Choice({ items, kind, value, onChange, empty = "— не вказано
   );
 }
 
-/** Search by surname; the chosen ones as pills with a cross, added one by one. */
-function PeoplePicker({ people, chosen, onChange, single = false }: { people: PersonPick[]; chosen: PersonPick[]; onChange: (p: PersonPick[]) => void; single?: boolean }) {
-  const [q, setQ] = useState("");
-  const text = q.trim().toLowerCase();
-  const found = text ? people.filter((p) => p.name.toLowerCase().startsWith(text) && !chosen.some((c) => c.id === p.id)).slice(0, 8) : [];
-  return (
-    <div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: chosen.length ? 8 : 0 }}>
-        {chosen.map((p) => (
-          <span key={p.id} className="pill" style={{ background: "var(--blue-bg)", color: "var(--blue)", display: "inline-flex", gap: 6, alignItems: "center" }}>
-            {p.name}
-            <button type="button" aria-label={`Прибрати ${p.name}`} onClick={() => onChange(chosen.filter((x) => x.id !== p.id))} style={{ border: 0, background: "none", color: "inherit", cursor: "pointer", padding: 0, fontSize: 15 }}>
-              ×
-            </button>
-          </span>
-        ))}
-      </div>
-      {!(single && chosen.length) && (
-        <div style={{ position: "relative" }}>
-          <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Почніть вводити прізвище…" aria-label="Пошук людини" />
-          {found.length > 0 && (
-            <div className="menu" style={{ top: 44, left: 0, right: "auto", width: 320 }}>
-              {found.map((p) => (
-                <button
-                  type="button"
-                  key={p.id}
-                  onClick={() => {
-                    onChange([...chosen, p]);
-                    setQ("");
-                  }}
-                >
-                  {p.name} <span style={muted}>{ROLE[p.role]}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-const message = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : String(e));
+const Problem = ({ text }: { text: string }) =>
+  text ? (
+    <p className="error" role="alert" style={{ margin: 0 }}>
+      {text}
+    </p>
+  ) : null;
 
 function AddDialog({ user, lists, onClose, onSaved }: { user: User; lists: Lists; onClose: () => void; onSaved: (d: Doc) => void }) {
-  const type = OVERSEER(user) ? "in" : "prep"; // the суперначальник registers, the others prepare
-  const [number, setNumber] = useState("");
-  const [date, setDate] = useState(todayIso());
-  const [resolution, setResolution] = useState<number | null>(null);
-  const [to, setTo] = useState<PersonPick[]>([]);
-  const [deadline, setDeadline] = useState("");
-  const [summary, setSummary] = useState("");
-  const [grif, setGrif] = useState<number | null>(null);
+  const incoming = OVERSEER(user); // the суперначальник registers, the others prepare
   const chiefs = lists.people.filter((p) => p.role === "chief");
-  const [chief, setChief] = useState<number | null>(user.role === "chief" ? user.id : chiefs[0]?.id ?? null);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const save = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      const doc =
-        type === "in"
-          ? await api.register({ number, doc_date: date, resolution_id: resolution, super_deadline: deadline, addressee_ids: to.map((p) => p.id) })
-          : await api.createPrepared({ number, doc_date: date, chief_id: chief ?? 0, classification_id: grif, summary, copy_number: "", sheets: null });
+  const form = useForm({
+    number: "",
+    date: todayIso(),
+    resolution: null as number | null,
+    to: [] as PersonPick[],
+    deadline: "",
+    summary: "",
+    grif: null as number | null,
+    chief: (user.role === "chief" ? user.id : chiefs[0]?.id ?? null) as number | null,
+  });
+  const v = form.values;
+  const { busy, error, run } = useAction();
+  const ready = v.number.trim() !== "" && v.date !== "" && (!incoming || (v.deadline !== "" && v.to.length > 0));
+  const save = () =>
+    ready &&
+    run(async () => {
+      const doc = incoming
+        ? await api.register({ number: v.number, doc_date: v.date, resolution_id: v.resolution, super_deadline: v.deadline, addressee_ids: v.to.map((p) => p.id) })
+        : await api.createPrepared({ number: v.number, doc_date: v.date, chief_id: v.chief ?? 0, classification_id: v.grif, summary: v.summary, copy_number: "", sheets: null });
       onSaved(doc);
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy(false);
-    }
+    });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    save();
   };
   return (
     <Modal
-      title="Додати документ"
+      title={incoming ? "Зареєструвати вхідний" : "Підготовлений документ"}
       width={680}
       onClose={onClose}
+      dirty={form.dirty}
+      onSave={save}
       footer={
         <>
           <button className="btn2" onClick={onClose}>
             Скасувати
           </button>
-          <button className="btn1" disabled={busy || (type === "in" && !deadline)} onClick={save}>
-            {type === "in" ? "Зареєструвати й розписати" : "Зберегти"}
+          <span className="spacer" />
+          <button className="btn1" form="add-form" disabled={busy || !ready} aria-busy={busy}>
+            {incoming ? "Зареєструвати й розписати ↵" : "Зберегти ↵"}
           </button>
         </>
       }
     >
-      <p style={{ ...muted, marginTop: 0 }}>{type === "in" ? "Вхідний документ." : "Підготовлений документ. Вхідні реєструє суперначальник."}</p>
-      {type === "in" ? (
-        <>
-          {grid(
-            <>
-              {field("Вхідний №", <input className="input" value={number} onChange={(e) => setNumber(e.target.value)} placeholder="1246" />)}
-              {field("Дата", <input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} />)}
-              {field("Резолюція", <Choice items={lists.items} kind="resolution" value={resolution} onChange={setResolution} />, true)}
-              {field("На кого", <PeoplePicker people={lists.people.filter((p) => p.role !== "superchief")} chosen={to} onChange={setTo} />, true)}
-              {field("Строк", <input className="input" type="date" value={deadline} min={date} onChange={(e) => setDeadline(e.target.value)} />)}
-            </>,
-          )}
-          <p style={{ ...muted, marginTop: 14 }}>
-            На начальників — хто з них перший, той призначить виконавця або виконає сам. Одразу на одного співробітника — той і виконує. Гриф, стислий зміст, примірник і аркуші допише виконавець.
-          </p>
-        </>
-      ) : (
-        grid(
+      <form id="add-form" onSubmit={submit} style={{ display: "contents" }}>
+        {incoming ? (
           <>
-            {field(
-              "Номер з журналу РСВ",
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <b>13/</b>
-                <input className="input" value={number} onChange={(e) => setNumber(e.target.value)} placeholder="412" />
-              </div>,
+            {grid(
+              <>
+                <Field label="Вх. №" htmlFor="a-no">
+                  <TextField id="a-no" value={v.number} onChange={(x) => form.set("number", x)} placeholder="1246" autoFocus clearLabel="Очистити номер" />
+                </Field>
+                <DateField label="Дата" value={v.date} onChange={(x) => form.set("date", x)} />
+                <Field label="Резолюція" htmlFor="a-res" wide>
+                  <Choice id="a-res" items={lists.items} kind="resolution" value={v.resolution} onChange={(x) => form.set("resolution", x)} />
+                </Field>
+                <Field label="На кого" htmlFor="a-to" wide>
+                  <PeoplePicker id="a-to" label="На кого" people={lists.people.filter((p) => p.role !== "superchief")} chosen={v.to} onChange={(x) => form.set("to", x)} />
+                </Field>
+                <DateField label="Строк" value={v.deadline} onChange={(x) => form.set("deadline", x)} min={v.date || undefined} />
+              </>,
             )}
-            {field("Дата", <input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} />)}
-            {field("Стислий зміст", <input className="input" value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="Довідка щодо…" />, true)}
-            {field("Гриф", <Choice items={lists.items} kind="classification" value={grif} onChange={setGrif} />)}
-            {user.role === "chief"
-              ? field("Начальник", <div>{user.name} (ви)</div>)
-              : field(
-                  "Мій начальник",
-                  <select className="sel full" value={chief ?? ""} onChange={(e) => setChief(Number(e.target.value))}>
+          </>
+        ) : (
+          grid(
+            <>
+              <Field label="Номер з журналу РСВ" htmlFor="p-no">
+                <TextField id="p-no" value={v.number} onChange={(x) => form.set("number", x)} placeholder="412" autoFocus clearLabel="Очистити номер" />
+              </Field>
+              <DateField label="Дата" value={v.date} onChange={(x) => form.set("date", x)} />
+              <Field label="Стислий зміст" htmlFor="p-sum" wide>
+                <TextField id="p-sum" value={v.summary} onChange={(x) => form.set("summary", x)} placeholder="Довідка щодо…" clearLabel="Очистити стислий зміст" />
+              </Field>
+              <Field label="Гриф" htmlFor="p-grif">
+                <Choice id="p-grif" items={lists.items} kind="classification" value={v.grif} onChange={(x) => form.set("grif", x)} />
+              </Field>
+              {user.role === "chief" ? (
+                <Field label="Начальник">
+                  <div>{user.name} (ви)</div>
+                </Field>
+              ) : (
+                <Field label="Мій начальник" htmlFor="p-chief">
+                  <select id="p-chief" className="sel full input" value={v.chief ?? ""} onChange={(e) => form.set("chief", Number(e.target.value))}>
                     {chiefs.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
                       </option>
                     ))}
-                  </select>,
-                )}
-          </>,
-        )
-      )}
-      {error && (
-        <p className="error" role="alert" style={{ marginTop: 14 }}>
-          {error}
-        </p>
-      )}
-    </Modal>
-  );
-}
-
-/** One document: what it says, and what this person may do with it now. */
-function DocDialog({ doc, user, lists, mine, onClose, onChanged }: { doc: Doc; user: User; lists: Lists; mine: Doc[]; onClose: () => void; onChanged: (d?: Doc) => Promise<void> }) {
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const act = async (call: () => Promise<Doc | void>, keepOpen = true) => {
-    setBusy(true);
-    setError("");
-    try {
-      const after = await call();
-      await onChanged(keepOpen && after ? after : undefined);
-      if (!keepOpen) onClose();
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const executor = doc.executor?.id === user.id;
-  const inRozpys = doc.addressees.some((p) => p.id === user.id) && user.role === "chief";
-  const leads = OVERSEER(user) || (inRozpys && (!doc.chief || doc.chief.id === user.id));
-  const items = lists.items;
-  const subtitle =
-    doc.kind === "prepared"
-      ? `Підготовлений · автор ${doc.executor?.name} · начальник ${doc.chief?.name}`
-      : `${nameOf(items, doc.resolution_id) ?? "без резолюції"} · строк ${dmy(doc.super_deadline)} · розписано ${doc.addressees.map((p) => p.name).join(", ")}`;
-  return (
-    <Modal title={`${doc.kind === "prepared" ? "" : "Вх. "}№ ${doc.number} від ${dmy(doc.doc_date)}`} subtitle={subtitle} width={720} onClose={onClose}>
-      <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 14, flexWrap: "wrap" }}>
-        <Pill t={tone(doc)} />
-        {doc.executor && doc.kind === "incoming" && <span>виконавець {doc.executor.name}</span>}
-        {doc.chief && doc.kind === "incoming" && <span style={muted}>· перевіряє {doc.chief.name}</span>}
-        {doc.dept_deadline && <span style={muted}>· строк відділу {dmy(doc.dept_deadline)}</span>}
-        {doneNote(doc) && <span style={muted}>· {doneNote(doc)}</span>}
-      </div>
-      {doc.note && doc.state !== "closed" && (
-        <p style={{ background: "var(--warn-bg)", padding: "8px 12px", borderRadius: 8 }}>
-          <b>Зауваження:</b> {doc.note}
-        </p>
-      )}
-      {doc.state === "unassigned" && leads && <AssignBox doc={doc} user={user} people={lists.people} busy={busy} act={act} />}
-      {((doc.state === "work" && executor) || (doc.kind === "prepared" && (executor || OVERSEER(user)))) && (
-        <WorkBox doc={doc} user={user} lists={lists} mine={mine} busy={busy} act={act} />
-      )}
-      {doc.state !== "work" && !(doc.kind === "prepared" && (executor || OVERSEER(user))) && <ReadOnly doc={doc} items={items} />}
-      {doc.state === "review" && leads && !executor && <ReviewBox doc={doc} busy={busy} act={act} />}
-      {(doc.state === "work" || doc.state === "review") && leads && <ReassignBox doc={doc} user={user} people={lists.people} busy={busy} act={act} />}
-      {doc.state === "closed" && leads && <ReopenBox doc={doc} busy={busy} act={act} />}
-      {error && (
-        <p className="error" role="alert" style={{ marginTop: 14 }}>
-          {error}
-        </p>
-      )}
+                  </select>
+                </Field>
+              )}
+            </>,
+          )
+        )}
+        {/* Enter in any box submits; the button lives in the footer */}
+        <button type="submit" hidden />
+      </form>
+      <Problem text={error} />
     </Modal>
   );
 }
 
 type Act = (call: () => Promise<Doc | void>, keepOpen?: boolean) => Promise<void>;
+type Report = (part: string, dirty: boolean) => void;
 
-function ReadOnly({ doc, items }: { doc: Doc; items: DictionaryItem[] }) {
+/** A part of the document dialog tells the dialog whether it holds unsaved changes. */
+function useReport(report: Report, part: string, dirty: boolean) {
+  useEffect(() => {
+    report(part, dirty);
+    return () => report(part, false);
+  }, [report, part, dirty]);
+}
+
+/** One document: what it says, and what this person may do with it now. */
+function DocDialog({ doc, user, lists, mine, onClose, onChanged }: { doc: Doc; user: User; lists: Lists; mine: Doc[]; onClose: () => void; onChanged: (d?: Doc) => Promise<void> }) {
+  const { busy, error, run } = useAction();
+  const [parts, setParts] = useState<Record<string, boolean>>({});
+  const report = useCallback<Report>((part, dirty) => setParts((p) => (p[part] === dirty ? p : { ...p, [part]: dirty })), []);
+  const act: Act = async (call, keepOpen = true) => {
+    await run(async () => {
+      const after = await call();
+      await onChanged(keepOpen && after ? after : undefined);
+      if (!keepOpen) onClose();
+    });
+  };
+  const executor = doc.executor?.id === user.id;
+  const inRozpys = doc.addressees.some((p) => p.id === user.id) && user.role === "chief";
+  const leads = OVERSEER(user) || (inRozpys && (!doc.chief || doc.chief.id === user.id));
+  const items = lists.items;
+  const editable = (doc.state === "work" && executor) || (doc.kind === "prepared" && (executor || OVERSEER(user)));
+  const subtitle =
+    doc.kind === "prepared"
+      ? `Підготовлений · автор ${doc.executor?.name} · начальник ${doc.chief?.name}`
+      : `${nameOf(items, doc.resolution_id) ?? "без резолюції"} · строк ${dmy(doc.super_deadline)} · розписано ${doc.addressees.map((p) => p.name).join(", ")}`;
+  return (
+    <Modal
+      title={`${doc.kind === "prepared" ? "Підготовлений" : "Вхідний"} ${docNo(doc.number)} від ${dmy(doc.doc_date)}`}
+      subtitle={subtitle}
+      width={760}
+      onClose={onClose}
+      dirty={Object.values(parts).some(Boolean)}
+    >
+      <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+        <State t={tone(doc)} />
+        {doc.executor && doc.kind === "incoming" && <span>виконавець {doc.executor.name}</span>}
+        {doc.chief && doc.kind === "incoming" && <span className="muted">· перевіряє {doc.chief.name}</span>}
+        {doc.dept_deadline && <span className="muted">· строк відділу {dmy(doc.dept_deadline)}</span>}
+        {doneNote(doc) && <span className="muted">· {doneNote(doc)}</span>}
+      </div>
+      {doc.note && doc.state !== "closed" && (
+        <p className="note" style={{ margin: 0 }}>
+          <b>Зауваження:</b> {doc.note}
+        </p>
+      )}
+      {doc.state === "unassigned" && leads && <AssignBox doc={doc} user={user} people={lists.people} busy={busy} act={act} report={report} />}
+      {editable && <WorkBox doc={doc} user={user} lists={lists} mine={mine} busy={busy} act={act} report={report} />}
+      {doc.state !== "work" && !editable && <ReadOnly doc={doc} items={items} prepared={[...lists.docs, ...mine].find((d) => d.id === doc.prepared_id)} />}
+      {doc.state === "review" && leads && !executor && <ReviewBox doc={doc} busy={busy} act={act} report={report} />}
+      {(doc.state === "work" || doc.state === "review") && leads && <ReassignBox doc={doc} user={user} people={lists.people} busy={busy} act={act} report={report} />}
+      {doc.state === "closed" && leads && <ReopenBox doc={doc} busy={busy} act={act} report={report} />}
+      <Problem text={error} />
+    </Modal>
+  );
+}
+
+function ReadOnly({ doc, items, prepared }: { doc: Doc; items: DictionaryItem[]; prepared?: Doc }) {
   return grid(
     <>
-      {field("Стислий зміст", <div>{doc.summary || "—"}</div>, true)}
-      {field("Гриф", <div>{nameOf(items, doc.classification_id) ?? "—"}</div>)}
-      {field("№ примірника / аркушів", <div>{`${doc.copy_number || "—"} / ${doc.sheets ?? "—"}`}</div>)}
-      {doc.kind === "incoming" && field("Результат", <div>{nameOf(items, doc.result_id) ?? "—"}</div>)}
-      {field("Справа", <FilingCell d={doc} />)}
+      <Field label="Стислий зміст" wide>
+        <div>{doc.summary || "—"}</div>
+      </Field>
+      <Field label="Гриф">
+        <div>{nameOf(items, doc.classification_id) ?? "—"}</div>
+      </Field>
+      <Field label="№ примірника / аркушів">
+        <div>{`${doc.copy_number || "—"} / ${doc.sheets ?? "—"}`}</div>
+      </Field>
+      {doc.kind === "incoming" && (
+        <Field label="Результат">
+          <div>{nameOf(items, doc.result_id) ?? "—"}</div>
+        </Field>
+      )}
+      {doc.prepared_id && (
+        <Field label="Підготовлений документ">
+          <div className="docno">{prepared ? `${docNo(prepared.number)} від ${dmy(prepared.doc_date)}` : "—"}</div>
+        </Field>
+      )}
+      <Field label="Справа">
+        <FilingCell d={doc} />
+      </Field>
     </>,
   );
 }
 
-function AssignBox({ doc, user, people, busy, act }: { doc: Doc; user: User; people: PersonPick[]; busy: boolean; act: Act }) {
-  const [who, setWho] = useState<PersonPick[]>([]);
-  const [deadline, setDeadline] = useState("");
-  const self = user.role === "chief";
+function AssignBox({ doc, user, people, busy, act, report }: { doc: Doc; user: User; people: PersonPick[]; busy: boolean; act: Act; report: Report }) {
+  const form = useForm({ who: [] as PersonPick[], deadline: "" });
+  useReport(report, "assign", form.dirty);
+  const { who, deadline } = form.values;
   return (
-    <section className="card" style={{ padding: 16, marginBottom: 14 }}>
-      <h3 style={{ marginTop: 0 }}>Призначити виконавця</h3>
+    <section className="card" style={{ padding: 16 }}>
+      <h3 style={{ marginTop: 0, marginBottom: 12 }}>Призначити виконавця</h3>
       {grid(
         <>
-          {field("Співробітник", <PeoplePicker people={people.filter((p) => p.role === "user")} chosen={who} onChange={setWho} single />, true)}
-          {field(`Строк відділу (не пізніше ${dmy(doc.super_deadline)})`, <input className="input" type="date" value={deadline} max={doc.super_deadline} onChange={(e) => setDeadline(e.target.value)} />)}
+          <Field label="Співробітник" htmlFor="as-who" wide>
+            <PeoplePicker id="as-who" label="Співробітник" people={people.filter((p) => p.role === "user")} chosen={who} onChange={(x) => form.set("who", x)} single />
+          </Field>
+          <DateField label={`Строк відділу (не пізніше ${dmy(doc.super_deadline)})`} value={deadline} onChange={(x) => form.set("deadline", x)} min={todayIso() < doc.super_deadline ? todayIso() : undefined} max={doc.super_deadline} />
         </>,
       )}
       <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
         <button className="btn1" disabled={busy || !who.length} onClick={() => act(() => api.assign(doc.id, who[0].id, deadline || null))}>
           Призначити
         </button>
-        {self && (
+        {user.role === "chief" && (
           <button className="btn2" disabled={busy} onClick={() => act(() => api.assign(doc.id, user.id, null))}>
             Виконаю сам
           </button>
@@ -625,15 +591,16 @@ function AssignBox({ doc, user, people, busy, act }: { doc: Doc; user: User; peo
   );
 }
 
-function ReassignBox({ doc, user, people, busy, act }: { doc: Doc; user: User; people: PersonPick[]; busy: boolean; act: Act }) {
-  const [who, setWho] = useState<PersonPick[]>([]);
+function ReassignBox({ doc, user, people, busy, act, report }: { doc: Doc; user: User; people: PersonPick[]; busy: boolean; act: Act; report: Report }) {
+  const form = useForm({ who: [] as PersonPick[] });
+  useReport(report, "reassign", form.dirty);
   const allowed = people.filter((p) => p.role === "user" || (OVERSEER(user) && doc.addressees.some((a) => a.id === p.id && p.role === "chief")));
   return (
-    <details style={{ marginTop: 14 }}>
+    <details>
       <summary>Змінити виконавця{OVERSEER(user) ? " або передати іншому начальнику з розпису" : ""}</summary>
       <div style={{ marginTop: 10 }}>
-        <PeoplePicker people={allowed} chosen={who} onChange={setWho} single />
-        <button className="btn2" style={{ marginTop: 10 }} disabled={busy || !who.length} onClick={() => act(() => api.reassign(doc.id, who[0].id, null))}>
+        <PeoplePicker label="Новий виконавець" people={allowed} chosen={form.values.who} onChange={(x) => form.set("who", x)} single />
+        <button className="btn2" style={{ marginTop: 10 }} disabled={busy || !form.values.who.length} onClick={() => act(() => api.reassign(doc.id, form.values.who[0].id, null))}>
           Змінити
         </button>
       </div>
@@ -641,15 +608,17 @@ function ReassignBox({ doc, user, people, busy, act }: { doc: Doc; user: User; p
   );
 }
 
-function ReviewBox({ doc, busy, act }: { doc: Doc; busy: boolean; act: Act }) {
-  const [note, setNote] = useState("");
+function ReviewBox({ doc, busy, act, report }: { doc: Doc; busy: boolean; act: Act; report: Report }) {
+  const form = useForm({ note: "" });
+  useReport(report, "review", form.dirty);
+  const note = form.values.note;
   return (
-    <section className="card" style={{ padding: 16, marginTop: 14 }}>
-      <h3 style={{ marginTop: 0 }}>Перевірка</h3>
-      <textarea className="input" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Зауваження, якщо повертаєте на доопрацювання" style={{ width: "100%" }} />
+    <section className="card" style={{ padding: 16 }}>
+      <h3 style={{ marginTop: 0, marginBottom: 10 }}>Перевірка</h3>
+      <textarea className="why" value={note} onChange={(e) => form.set("note", e.target.value)} placeholder="Зауваження, якщо повертаєте на доопрацювання" aria-label="Зауваження" />
       <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
         <button className="btn1" disabled={busy} onClick={() => act(() => api.approve(doc.id))}>
-          Закрити
+          Закрити документ
         </button>
         <button className="btn2" disabled={busy || !note.trim()} onClick={() => act(() => api.sendBack(doc.id, note))}>
           Повернути
@@ -659,12 +628,14 @@ function ReviewBox({ doc, busy, act }: { doc: Doc; busy: boolean; act: Act }) {
   );
 }
 
-function ReopenBox({ doc, busy, act }: { doc: Doc; busy: boolean; act: Act }) {
-  const [reason, setReason] = useState("");
+function ReopenBox({ doc, busy, act, report }: { doc: Doc; busy: boolean; act: Act; report: Report }) {
+  const form = useForm({ reason: "" });
+  useReport(report, "reopen", form.dirty);
+  const reason = form.values.reason;
   return (
-    <details style={{ marginTop: 14 }}>
+    <details>
       <summary>Відкрити знову</summary>
-      <textarea className="input" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Чому відкриваєте" style={{ width: "100%", marginTop: 10 }} />
+      <textarea className="why" value={reason} onChange={(e) => form.set("reason", e.target.value)} placeholder="Чому відкриваєте" aria-label="Чому відкриваєте" style={{ marginTop: 10 }} />
       <button className="btn2" style={{ marginTop: 10 }} disabled={busy || !reason.trim()} onClick={() => act(() => api.reopen(doc.id, reason))}>
         Відкрити знову
       </button>
@@ -672,30 +643,37 @@ function ReopenBox({ doc, busy, act }: { doc: Doc; busy: boolean; act: Act }) {
   );
 }
 
+const workValues = (doc: Doc) => ({
+  summary: doc.summary,
+  grif: doc.classification_id,
+  copy: doc.copy_number,
+  sheets: doc.sheets ? String(doc.sheets) : "",
+  result: doc.result_id,
+  link: doc.prepared_id,
+  date: doc.doc_date,
+  chief: doc.chief?.id ?? 0,
+});
+
 /** The executor's form (incoming «В роботі») or the author's (prepared). */
-function WorkBox({ doc, user, lists, mine, busy, act }: { doc: Doc; user: User; lists: Lists; mine: Doc[]; busy: boolean; act: Act }) {
+function WorkBox({ doc, user, lists, mine, busy, act, report }: { doc: Doc; user: User; lists: Lists; mine: Doc[]; busy: boolean; act: Act; report: Report }) {
   const prepared = doc.kind === "prepared";
-  const [summary, setSummary] = useState(doc.summary);
-  const [grif, setGrif] = useState(doc.classification_id);
-  const [copy, setCopy] = useState(doc.copy_number);
-  const [sheets, setSheets] = useState(doc.sheets ? String(doc.sheets) : "");
-  const [result, setResult] = useState(doc.result_id);
-  const [link, setLink] = useState(doc.prepared_id);
-  const [date, setDate] = useState(doc.doc_date);
-  const [chief, setChief] = useState(doc.chief?.id ?? 0);
+  const form = useForm(workValues(doc));
+  const { reset } = form;
+  useEffect(() => reset(workValues(doc)), [doc, reset]); // after a save the saved values are the new start
+  useReport(report, "work", form.dirty);
+  const v = form.values;
   const [newNumber, setNewNumber] = useState("");
   const myPrepared = mine.filter((d) => d.kind === "prepared" && d.executor?.id === doc.executor?.id);
   const fields = (): DocFields => ({
-    classification_id: grif,
-    summary,
-    copy_number: copy,
-    sheets: sheets.trim() ? Number(sheets) : null,
-    ...(prepared ? {} : { result_id: result, prepared_id: link }),
+    classification_id: v.grif,
+    summary: v.summary,
+    copy_number: v.copy,
+    sheets: v.sheets.trim() ? Number(v.sheets) : null,
+    ...(prepared ? {} : { result_id: v.result, prepared_id: v.link }),
   });
-  const save = () => (prepared ? api.editPrepared(doc.id, { doc_date: date, chief_id: chief, ...fields() }) : api.fill(doc.id, fields()));
+  const save = () => (prepared ? api.editPrepared(doc.id, { doc_date: v.date, chief_id: v.chief, ...fields() }) : api.fill(doc.id, fields()));
   const createLinked = async () => {
-    const made = await api.createPrepared({ number: newNumber, doc_date: todayIso(), chief_id: doc.chief?.id ?? lists.people.find((p) => p.role === "chief")?.id ?? 0, classification_id: grif, summary: "", copy_number: "", sheets: null });
-    setLink(made.id);
+    const made = await api.createPrepared({ number: newNumber, doc_date: todayIso(), chief_id: doc.chief?.id ?? lists.people.find((p) => p.role === "chief")?.id ?? 0, classification_id: v.grif, summary: "", copy_number: "", sheets: null });
     setNewNumber("");
     return api.fill(doc.id, { ...fields(), prepared_id: made.id });
   };
@@ -703,16 +681,22 @@ function WorkBox({ doc, user, lists, mine, busy, act }: { doc: Doc; user: User; 
     <>
       {grid(
         <>
-          {field("Стислий зміст", <input className="input" value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="Рапорт 1 управління — зміни до штату" />, true)}
-          {field("Гриф", <Choice items={lists.items} kind="classification" value={grif} onChange={setGrif} />)}
-          {prepared && field("Дата", <input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} />)}
-          {field("№ примірника", <input className="input" value={copy} onChange={(e) => setCopy(e.target.value)} placeholder="1" />)}
-          {field("Аркушів", <input className="input" inputMode="numeric" value={sheets} onChange={(e) => setSheets(e.target.value.replace(/\D/g, ""))} placeholder="3" />)}
-          {prepared &&
-            user.role !== "chief" &&
-            field(
-              "Начальник",
-              <select className="sel full" value={chief} onChange={(e) => setChief(Number(e.target.value))}>
+          <Field label="Стислий зміст" htmlFor="w-sum" wide>
+            <TextField id="w-sum" value={v.summary} onChange={(x) => form.set("summary", x)} placeholder="Рапорт 1 управління — зміни до штату" clearLabel="Очистити стислий зміст" />
+          </Field>
+          <Field label="Гриф" htmlFor="w-grif">
+            <Choice id="w-grif" items={lists.items} kind="classification" value={v.grif} onChange={(x) => form.set("grif", x)} />
+          </Field>
+          {prepared && <DateField label="Дата" value={v.date} onChange={(x) => form.set("date", x)} />}
+          <Field label="№ примірника" htmlFor="w-copy">
+            <TextField id="w-copy" value={v.copy} onChange={(x) => form.set("copy", x)} placeholder="1" clearLabel="Очистити № примірника" />
+          </Field>
+          <Field label="Аркушів" htmlFor="w-sheets">
+            <NumberField id="w-sheets" value={v.sheets} onChange={(x) => form.set("sheets", x)} placeholder="3" />
+          </Field>
+          {prepared && user.role !== "chief" && (
+            <Field label="Начальник" htmlFor="w-chief">
+              <select id="w-chief" className="sel full input" value={v.chief} onChange={(e) => form.set("chief", Number(e.target.value))}>
                 {lists.people
                   .filter((p) => p.role === "chief")
                   .map((p) => (
@@ -720,43 +704,47 @@ function WorkBox({ doc, user, lists, mine, busy, act }: { doc: Doc; user: User; 
                       {p.name}
                     </option>
                   ))}
-              </select>,
-            )}
-          {!prepared && field("Результат виконання", <Choice items={lists.items} kind="result" value={result} onChange={setResult} />, true)}
-          {!prepared &&
-            field(
-              "Підготовлений документ (для «Створено документ»)",
+              </select>
+            </Field>
+          )}
+          {!prepared && (
+            <Field label="Результат виконання" htmlFor="w-res" wide>
+              <Choice id="w-res" items={lists.items} kind="result" value={v.result} onChange={(x) => form.set("result", x)} />
+            </Field>
+          )}
+          {!prepared && (
+            <Field label="Підготовлений документ (для «Створено документ»)" htmlFor="w-link" wide>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <select className="sel" value={link ?? ""} onChange={(e) => setLink(e.target.value ? Number(e.target.value) : null)}>
+                <select id="w-link" className="sel input" style={{ flex: "1 1 260px" }} value={v.link ?? ""} onChange={(e) => form.set("link", e.target.value ? Number(e.target.value) : null)}>
                   <option value="">— немає —</option>
                   {myPrepared.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.number} від {dmy(p.doc_date)} {p.summary && `— ${p.summary}`}
+                      {docNo(p.number)} від {dmy(p.doc_date)} {p.summary && `— ${p.summary}`}
                     </option>
                   ))}
                 </select>
                 <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
-                  13/
-                  <input className="input" style={{ width: 90 }} value={newNumber} onChange={(e) => setNewNumber(e.target.value)} placeholder="412" aria-label="Номер нового підготовленого" />
+                  <span className="docno">№ 13/</span>
+                  <input className="input num" style={{ width: 90 }} value={newNumber} onChange={(e) => setNewNumber(e.target.value)} placeholder="412" aria-label="Номер нового підготовленого" />
                   <button type="button" className="btn2" disabled={busy || !newNumber.trim()} onClick={() => act(createLinked)}>
                     + Створити
                   </button>
                 </span>
-              </div>,
-              true,
-            )}
+              </div>
+            </Field>
+          )}
         </>,
       )}
-      <CaseBox doc={doc} busy={busy} act={act} />
-      <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
-        <button className="btn2" disabled={busy} onClick={() => act(save)}>
+      <CaseBox doc={doc} busy={busy} act={act} report={report} />
+      <div style={{ display: "flex", gap: 8 }}>
+        <button className="btn2" disabled={busy || !form.dirty} onClick={() => act(save)}>
           Зберегти
         </button>
         {!prepared && (
           <button
             className="btn1"
-            disabled={busy || !summary.trim()}
-            title={summary.trim() ? undefined : "Спершу заповніть стислий зміст"}
+            disabled={busy || !v.summary.trim()}
+            title={v.summary.trim() ? undefined : "Спершу заповніть стислий зміст"}
             onClick={() =>
               act(async () => {
                 await api.fill(doc.id, fields());
@@ -768,27 +756,29 @@ function WorkBox({ doc, user, lists, mine, busy, act }: { doc: Doc; user: User; 
           </button>
         )}
       </div>
-      {!prepared && !summary.trim() && <p style={{ color: "var(--warn)", fontSize: 13, marginTop: 10 }}>«Виконано» стане доступним, коли заповните стислий зміст.</p>}
     </>
   );
 }
 
 /** Into a справа from the list, or a new one (whoever starts it answers for it). */
-function CaseBox({ doc, busy, act }: { doc: Doc; busy: boolean; act: Act }) {
+function CaseBox({ doc, busy, act, report }: { doc: Doc; busy: boolean; act: Act; report: Report }) {
   const [choices, setChoices] = useState<{ id: number; number: string; title: string }[]>([]);
-  const [pick, setPick] = useState<string>(doc.filing ? String(doc.filing.case_id) : "");
-  const [number, setNumber] = useState("");
-  const [title, setTitle] = useState("");
+  const start = { pick: doc.filing ? String(doc.filing.case_id) : "", number: "", title: "" };
+  const form = useForm(start);
+  const { reset } = form;
+  const startKey = start.pick;
+  useEffect(() => reset({ pick: startKey, number: "", title: "" }), [startKey, reset]);
+  useReport(report, "case", form.dirty);
   useEffect(() => {
     api.caseChoices().then(setChoices, () => setChoices([]));
-  }, []);
+  }, [startKey]); // a case just started must be in the list
+  const { pick, number, title } = form.values;
   const fresh = pick === "new";
-  const changed = fresh ? number.trim() !== "" : pick !== "" && pick !== String(doc.filing?.case_id ?? "");
+  const ready = fresh ? number.trim() !== "" : pick !== "" && pick !== String(doc.filing?.case_id ?? "");
   return (
-    <section style={{ marginTop: 14, borderTop: "1px solid var(--line)", paddingTop: 14 }}>
-      <label className="field">
-        <span>Справа {doc.filing && <span style={muted}>· зараз {doc.filing.case_number}, відповідальний {doc.filing.responsible.name}</span>}</span>
-        <select className="sel full" value={pick} onChange={(e) => setPick(e.target.value)}>
+    <section style={{ borderTop: "1px solid var(--line)", paddingTop: 14 }}>
+      <Field label="Справа" htmlFor="c-pick" hint={doc.filing && `відповідальний ${doc.filing.responsible.name}`}>
+        <select id="c-pick" className="sel full input" value={pick} onChange={(e) => form.set("pick", e.target.value)}>
           <option value="">— ще не долучено —</option>
           {choices.map((c) => (
             <option key={c.id} value={c.id}>
@@ -797,22 +787,15 @@ function CaseBox({ doc, busy, act }: { doc: Doc; busy: boolean; act: Act }) {
           ))}
           <option value="new">+ Нова справа…</option>
         </select>
-      </label>
+      </Field>
       {fresh && (
-        <div style={{ display: "grid", gridTemplateColumns: "140px 1fr", gap: 8, marginTop: 8 }}>
-          <input className="input" value={number} onChange={(e) => setNumber(e.target.value)} placeholder="№ справи" aria-label="№ нової справи" />
-          <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Назва" aria-label="Назва нової справи" />
-          <span style={{ ...muted, gridColumn: "1 / -1" }}>Хто заводить справу, той за неї відповідальний — допише том і аркуші.</span>
+        <div style={{ display: "grid", gridTemplateColumns: "160px 1fr", gap: 8, marginTop: 8 }}>
+          <TextField value={number} onChange={(x) => form.set("number", x)} placeholder="№ справи" aria-label="№ нової справи" clearLabel="Очистити № справи" />
+          <TextField value={title} onChange={(x) => form.set("title", x)} placeholder="Назва" aria-label="Назва нової справи" clearLabel="Очистити назву" />
         </div>
       )}
-      {changed && (
-        <button
-          type="button"
-          className="btn2"
-          style={{ marginTop: 8 }}
-          disabled={busy}
-          onClick={() => act(() => api.fileDocument(doc.id, fresh ? { number, title } : { case_id: Number(pick) }))}
-        >
+      {ready && (
+        <button type="button" className="btn2" style={{ marginTop: 8 }} disabled={busy} onClick={() => act(() => api.fileDocument(doc.id, fresh ? { number, title } : { case_id: Number(pick) }))}>
           Долучити до справи
         </button>
       )}
@@ -847,158 +830,149 @@ function Cases({ user, people, onChanged }: { user: User; people: PersonPick[]; 
   useEffect(() => {
     if (open) api.caseCard(open).then(setCard, (e) => setError(message(e)));
   }, [open]);
-  if (!cases) return error ? <p className="error">{error}</p> : <Loading />;
+  if (!cases) return error ? <Problem text={error} /> : <Loading />;
   const mineWaiting = cases.filter((c) => c.responsible.id === user.id && c.waiting > 0);
-  const responsible = card && (card.responsible.id === user.id || OVERSEER(user));
+  const responsible = !!card && (card.responsible.id === user.id || OVERSEER(user));
+  const entryCols: Column<CaseCard["entries"][number]>[] = [
+    {
+      key: "no",
+      label: "Документ",
+      render: (e) => (
+        <>
+          <span className="docno">{docNo(e.number)}</span>
+          <Sub>{dmy(e.doc_date)}</Sub>
+        </>
+      ),
+      sort: (e) => e.number,
+    },
+    { key: "vol", label: "Том", render: (e) => e.volume ?? "—", sort: (e) => e.volume ?? 0 },
+    { key: "sheets", label: "Аркуші", render: (e) => e.sheets || "—" },
+    { key: "loc", label: "Де зараз", render: (e) => e.location_label, sort: (e) => e.location_label },
+  ];
   return (
     <>
       {mineWaiting.length > 0 && (
-        <section className="card" style={{ border: "1px solid var(--warn)", background: "var(--warn-bg)", padding: "12px 20px" }}>
-          <b>
-            До ваших справ долучено документи без тому й аркушів: {mineWaiting.reduce((n, c) => n + c.waiting, 0)}.
-          </b>{" "}
-          Відкрийте справу ({mineWaiting.map((c) => c.number).join(", ")}) і впишіть том і аркуші.
-        </section>
+        <p className="note" style={{ margin: 0 }}>
+          У ваших справах ({mineWaiting.map((c) => c.number).join(", ")}) чекають тому й аркушів:{" "}
+          <b className="num" style={{ color: "var(--accent)" }}>
+            {mineWaiting.reduce((n, c) => n + c.waiting, 0)}
+          </b>
+          .
+        </p>
       )}
-      <Card title={OVERSEER(user) ? "Усі справи" : user.role === "chief" ? "Мої справи і справи моїх підлеглих" : "Мої справи"}>
-        {cases.length === 0 ? (
-          <p style={{ ...muted, padding: "0 20px 16px" }}>Справ поки немає. Справу заводять, коли долучають до неї документ.</p>
-        ) : (
-          <table className="tbl">
-            <thead>
-              <tr>
-                <th>№ справи</th>
-                <th>Назва</th>
-                <th>Відповідальний</th>
-                <th>Чекають тому й аркушів</th>
-              </tr>
-            </thead>
-            <tbody>
-              {cases.map((c) => (
-                <tr key={c.id} onClick={() => setOpen(c.id)} style={{ cursor: "pointer", background: c.id === open ? "#f2f6ff" : undefined }}>
-                  <td>
-                    <b>{c.number}</b>
-                  </td>
-                  <td>{c.title || <span style={muted}>—</span>}</td>
-                  <td>{c.responsible.name}</td>
-                  <td>{c.waiting ? <span style={{ color: "var(--warn)" }}>{c.waiting}</span> : "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Card>
+      <DataTable
+        title={OVERSEER(user) ? "Усі справи" : user.role === "chief" ? "Мої справи і справи моїх підлеглих" : "Мої справи"}
+        rows={cases}
+        rowKey={(c) => c.id}
+        match={(c) => `${c.number} ${c.title} ${c.responsible.name}`}
+        placeholder="№, назва або відповідальний"
+        searchLabel="Пошук справи"
+        initialSort={{ key: "waiting", dir: -1 }}
+        onRow={(c) => setOpen(c.id)}
+        rowClass={(c) => (c.id === open ? "picked" : undefined)}
+        empty="Справ поки немає. Справу заводять, коли долучають до неї документ."
+        columns={[
+          { key: "no", label: "№ справи", render: (c) => <b>{c.number}</b>, sort: (c) => c.number },
+          { key: "title", label: "Назва", render: (c) => c.title || <span className="muted">—</span>, sort: (c) => c.title },
+          { key: "resp", label: "Відповідальний", render: (c) => c.responsible.name, sort: (c) => c.responsible.name },
+          { key: "waiting", label: "Чекають тому й аркушів", render: (c) => (c.waiting ? <b style={{ color: "var(--accent)" }}>{c.waiting}</b> : "—"), sort: (c) => c.waiting },
+        ]}
+      />
       {card && card.id === open && (
-        <Card
+        <DataTable
           title={`Справа ${card.number}${card.title ? ` «${card.title}»` : ""}: документи`}
           right={OVERSEER(user) && <ResponsiblePicker card={card} people={people} onSaved={(c) => (setCard(c), load())} />}
-        >
-          <table className="tbl">
-            <thead>
-              <tr>
-                <th>Документ</th>
-                <th>Том</th>
-                <th>Аркуші</th>
-                <th>Де зараз</th>
-                {responsible && <th />}
-              </tr>
-            </thead>
-            <tbody>
-              {card.entries.map((e) =>
-                responsible ? (
-                  <FilingRow
-                    key={e.document_id}
-                    entry={e}
-                    onSaved={async () => {
-                      setCard(await api.caseCard(card.id));
-                      await Promise.all([load(), onChanged()]);
-                    }}
-                  />
-                ) : (
-                  <tr key={e.document_id}>
-                    <td>
-                      <b>{e.number}</b>
-                      <div style={muted}>{dmy(e.doc_date)}</div>
-                    </td>
-                    <td>{e.volume ?? "—"}</td>
-                    <td>{e.sheets || "—"}</td>
-                    <td>{e.location_label}</td>
-                  </tr>
-                ),
-              )}
-            </tbody>
-          </table>
-        </Card>
+          rows={card.entries}
+          rowKey={(e) => e.document_id}
+          match={(e) => e.number}
+          placeholder="№ документа"
+          searchLabel="Пошук документа у справі"
+          initialSort={{ key: "vol", dir: 1 }}
+          empty="У справі ще немає документів."
+          columns={
+            responsible
+              ? [
+                  entryCols[0],
+                  {
+                    key: "edit",
+                    label: "Том · аркуші · де зараз",
+                    render: (e) => (
+                      <FilingRow
+                        entry={e}
+                        onSaved={async () => {
+                          setCard(await api.caseCard(card.id));
+                          await Promise.all([load(), onChanged()]);
+                        }}
+                      />
+                    ),
+                  },
+                ]
+              : entryCols
+          }
+        />
       )}
-      {error && <p className="error">{error}</p>}
+      <Problem text={error} />
     </>
   );
 }
 
+/** One filing in a row: Enter saves it (the responsible's main job — one key, no dialog). */
 function FilingRow({ entry, onSaved }: { entry: CaseCard["entries"][number]; onSaved: () => Promise<void> }) {
-  const [volume, setVolume] = useState(entry.volume ? String(entry.volume) : "");
-  const [sheets, setSheets] = useState(entry.sheets);
-  const [location, setLocation] = useState<Location>(entry.location);
-  const [error, setError] = useState("");
-  const dirty = volume !== (entry.volume ? String(entry.volume) : "") || sheets !== entry.sheets || location !== entry.location;
+  const start = { volume: entry.volume ? String(entry.volume) : "", sheets: entry.sheets, location: entry.location };
+  const form = useForm(start);
+  const { reset } = form;
+  const startKey = JSON.stringify(start);
+  useEffect(() => reset(JSON.parse(startKey)), [startKey, reset]);
+  const { busy, error, run } = useAction();
+  const v = form.values;
+  const save = () => form.dirty && run(async () => {
+    await api.fillFiling(entry.document_id, v.volume ? Number(v.volume) : null, v.sheets, v.location);
+    await onSaved();
+  });
   return (
-    <tr style={{ background: entry.volume ? undefined : "var(--warn-bg)" }}>
-      <td>
-        <b>{entry.number}</b>
-        <div style={muted}>{dmy(entry.doc_date)}</div>
-      </td>
-      <td>
-        <input className="input" style={{ width: 70 }} inputMode="numeric" value={volume} onChange={(e) => setVolume(e.target.value.replace(/\D/g, ""))} placeholder="—" aria-label={`Том, № ${entry.number}`} />
-      </td>
-      <td>
-        <input className="input" style={{ width: 110 }} value={sheets} onChange={(e) => setSheets(e.target.value)} placeholder="14–15" aria-label={`Аркуші, № ${entry.number}`} />
-      </td>
-      <td>
-        <select className="sel" value={location} onChange={(e) => setLocation(e.target.value as Location)} aria-label={`Де зараз, № ${entry.number}`}>
-          {LOCATIONS.map(([v, l]) => (
-            <option key={v} value={v}>
-              {l}
-            </option>
-          ))}
-        </select>
-      </td>
-      <td style={{ textAlign: "right" }}>
-        {error && <span className="error">{error} </span>}
-        <button
-          className="btn1 small"
-          disabled={!dirty}
-          onClick={async () => {
-            try {
-              await api.fillFiling(entry.document_id, volume ? Number(volume) : null, sheets, location);
-              setError("");
-              await onSaved();
-            } catch (e) {
-              setError(message(e));
-            }
-          }}
-        >
-          Зберегти
-        </button>
-      </td>
-    </tr>
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+      onClick={(e) => e.stopPropagation()}
+      style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}
+    >
+      <NumberField style={{ width: 70 }} value={v.volume} onChange={(x) => form.set("volume", x)} placeholder="том" aria-label={`Том, № ${entry.number}`} />
+      <input className="input num" style={{ width: 110 }} value={v.sheets} onChange={(e) => form.set("sheets", e.target.value)} placeholder="14–15" aria-label={`Аркуші, № ${entry.number}`} />
+      <select className="sel input" style={{ width: 150 }} value={v.location} onChange={(e) => form.set("location", e.target.value as Location)} aria-label={`Де зараз, № ${entry.number}`}>
+        {LOCATIONS.map(([val, l]) => (
+          <option key={val} value={val}>
+            {l}
+          </option>
+        ))}
+      </select>
+      <button className="btn1 small" disabled={!form.dirty || busy} aria-busy={busy}>
+        Зберегти ↵
+      </button>
+      {error && <span className="field-error">{error}</span>}
+    </form>
   );
 }
 
 function ResponsiblePicker({ card, people, onSaved }: { card: CaseCard; people: PersonPick[]; onSaved: (c: CaseCard) => void }) {
-  const [error, setError] = useState("");
-  const change = async (id: number) => {
-    try {
-      onSaved(await api.setResponsible(card.id, id));
-      setError("");
-    } catch (e) {
-      setError(message(e));
-    }
-  };
+  const { busy, error, run } = useAction();
   return (
-    <label className="field" style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-      <span>Відповідальний</span>
-      {error && <span className="error">{error}</span>}
-      <select className="sel" value={card.responsible.id} onChange={(e) => change(Number(e.target.value))}>
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+      <label htmlFor="resp" className="muted">
+        Відповідальний
+      </label>
+      {error && <span className="field-error">{error}</span>}
+      <select
+        id="resp"
+        className="sel"
+        disabled={busy}
+        value={card.responsible.id}
+        onChange={(e) => {
+          const id = Number(e.target.value);
+          run(async () => onSaved(await api.setResponsible(card.id, id)));
+        }}
+      >
         {people
           .filter((p) => p.role !== "superchief")
           .map((p) => (
@@ -1007,6 +981,6 @@ function ResponsiblePicker({ card, people, onSaved }: { card: CaseCard; people: 
             </option>
           ))}
       </select>
-    </label>
+    </span>
   );
 }

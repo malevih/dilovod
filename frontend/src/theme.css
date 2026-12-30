@@ -1,0 +1,73 @@
+/* Every colour, corner, font and duration of the app (stage1-shell.md, rule 1). Components and
+   index.css use these names only. 70-20-10: grey ground, black structure, one blue accent. */
+
+:root {
+  /* ground and structure */
+  --ground: #F4F4F2;
+  --panel: #FFFFFF;
+  --panel-2: #FAFAF8;
+  --hover: #ECECE9;
+  --line: #E2E2DF;
+  --line-2: #EFEFEC;
+  --line-strong: #C8C8C4;
+  --ink: #111214;
+  --ink-2: #5E6066;
+  --ink-3: #8A8C91;
+
+  /* the one accent: the main action and «чекає на вас» counters, nothing else */
+  --accent: #2440E6;
+  --accent-dark: #1A2FAD;
+  --on-accent: #FFFFFF;
+
+  /* meaning only: red = прострочено; yellow = призначено начальнику, ще не розписав */
+  --late: #C4281C;
+  --late-dark: #A1201A;
+  --late-bg: #FCE9E7;
+  --wait: #D9A400;
+  --wait-bg: #FFF4CC;
+  --wait-ink: #6B4E00;
+
+  /* the sign-in desk (login 14, 30.12): a dark desk, a manila spine — only on the sign-in page,
+     not the yellow of «без виконавця» */
+  --desk: #111214;
+  --desk-line: #18191C;
+  --desk-text: #2E2F34;
+  --desk-word: #1C1D21;
+  --manila: #E2B84A;
+
+  --shade: rgba(17, 18, 20, 0.12);
+  --scrim: rgba(17, 18, 20, 0.4);
+
+  --radius: 2px;
+  --font: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", Consolas, ui-monospace, monospace;
+
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --t-fast: 150ms;
+  --t: 240ms;
+  --t-slow: 460ms;
+
+  color-scheme: light;
+}
+
+/* links: ink, no underline, a 1px line grows in on hover (rule 4) */
+a {
+  color: var(--ink);
+  text-decoration: none;
+  background: linear-gradient(var(--ink), var(--ink)) 0 100% / 0 1px no-repeat;
+  transition: background-size var(--t) var(--ease);
+}
+a:hover { color: var(--ink); background-size: 100% 1px; }
+
+/* motion (rule 5): only transform and opacity */
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes pop { from { opacity: 0; transform: scale(0.96) translateY(-4px); } }
+@keyframes row-in { from { opacity: 0; transform: translateY(-14px); } }
+@keyframes fade { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
