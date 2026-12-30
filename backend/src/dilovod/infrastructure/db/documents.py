@@ -156,12 +156,20 @@ class Documents:
         """One page of what the person sees (the same people as ``rules.sees``)."""
         by = SORTS[wanted.sort]
         first = by.desc().nulls_last() if wanted.descending else by.asc().nulls_last()
+        urgent = (_OPEN & DocumentRow.urgent).desc()
         # inside one стан: open ones by the deadline, the rest newest first
         soon = case((_OPEN, DUE)).asc().nulls_last()
         stmt = (
             _filtered(_scope(_documents(), actor), wanted)
             .where(TABS[wanted.tab])
-            .order_by(first, soon, DocumentRow.doc_date.desc(), DocumentRow.id.desc())
+            # by the deadline an urgent one is still first (stages4-7.md, rule 2)
+            .order_by(
+                *([urgent] if wanted.sort == "due" else []),
+                first,
+                soon,
+                DocumentRow.doc_date.desc(),
+                DocumentRow.id.desc(),
+            )
             .limit(limit)
             .offset(offset)
         )

@@ -248,7 +248,7 @@ def test_lists_and_search(office: Office) -> None:
     office.prepared("koval")
     assert office.numbers("bondar") == ["214", "99", "13/412"]
     assert office.numbers("melnyk") == ["214", "13/412"]
-    assert office.numbers("shevchenko") == ["99", "214"]
+    assert office.numbers("shevchenko") == ["214", "99"]
     assert office.numbers("koval") == ["13/412"]
     assert office.numbers("bondar", q="41") == ["13/412"]
     assert office.numbers("bondar", q="відпов") == ["13/412"]  # стислий зміст, any case

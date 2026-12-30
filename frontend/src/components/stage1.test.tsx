@@ -333,7 +333,7 @@ describe("pages: at most seven buttons, the current always among them", () => {
     );
     const { unmount } = render(table());
     expect(screen.getByText("1–20 з 134")).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "50" }));
+    await userEvent.selectOptions(screen.getByLabelText("На сторінці"), "50");
     expect(screen.getByText("1–50 з 134")).toBeTruthy();
     await userEvent.click(screen.getByLabelText("Наступна сторінка"));
     expect(screen.getByText("51–100 з 134")).toBeTruthy();

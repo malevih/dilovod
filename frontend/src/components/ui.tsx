@@ -220,13 +220,13 @@ export function Icon({ name, size = 18, width = 2 }: { name: IconName; size?: nu
 
 /** Two to four views of one list, as in Еталон: a grey track, the picked one white; the white
  *  slides to the new pick. */
-export function Seg<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void }) {
+export function Seg<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: ReactNode; title?: string }[]; onChange: (v: T) => void }) {
   const at = Math.max(0, options.findIndex((o) => o.value === value));
   return (
     <div className="seg2" role="group" aria-label={label} style={{ ["--n" as string]: options.length, ["--at" as string]: at }}>
       <i aria-hidden="true" />
       {options.map((o) => (
-        <button key={o.value} type="button" className={o.value === value ? "on" : undefined} aria-pressed={o.value === value} onClick={() => onChange(o.value)}>
+        <button key={o.value} type="button" className={o.value === value ? "on" : undefined} aria-pressed={o.value === value} title={o.title} aria-label={o.title} onClick={() => onChange(o.value)}>
           {o.label}
         </button>
       ))}
@@ -354,14 +354,14 @@ export function compare(a: string | number, b: string | number): number {
   return String(a).localeCompare(String(b), "uk");
 }
 
-/* --- pagination: from 20, with 20 / 50 / 100 (agreed 24.10) -------------------------- */
+/* --- pages: numbers in the middle, rows per page on the right, remembered (redesign.md, 8) --- */
 
-const PAGE_SIZES = [20, 50, 100] as const;
+const PAGE_SIZES = [10, 20, 50, 100] as const;
 const PAGE_KEY = "dilovod.page-size";
 
-/** Pages of a long list: «1–20 з 134», ‹ 1 … 4 5 6 … 25 ›, and 20 · 50 · 100 rows, remembered. */
-export function usePages<T>(rows: T[]) {
-  const [size, setSizeState] = useState<number>(() => {
+/** Rows per page, one choice for the whole program. */
+export function usePageSize(): [number, (n: number) => void] {
+  const [size, setSize] = useState<number>(() => {
     try {
       const saved = Number(localStorage.getItem(PAGE_KEY));
       return (PAGE_SIZES as readonly number[]).includes(saved) ? saved : 20;
@@ -369,48 +369,68 @@ export function usePages<T>(rows: T[]) {
       return 20; // private mode: not remembered
     }
   });
-  const [page, setPage] = useState(0);
-  const setSize = (n: number) => {
-    setSizeState(n);
-    setPage(0);
-    try {
-      localStorage.setItem(PAGE_KEY, String(n));
-    } catch {
-      // private mode: just not remembered
-    }
-  };
-  const pages = Math.max(1, Math.ceil(rows.length / size));
+  return [
+    size,
+    (n) => {
+      setSize(n);
+      try {
+        localStorage.setItem(PAGE_KEY, String(n));
+      } catch {
+        // private mode: just not remembered
+      }
+    },
+  ];
+}
+
+const Arrow = ({ d }: { d: string }) => (
+  <svg width="8" height="12" viewBox="0 0 8 12" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6">
+    <path d={d} />
+  </svg>
+);
+export const Left = () => <Arrow d="M6.5 1 1.5 6l5 5" />;
+export const Right = () => <Arrow d="m1.5 1 5 5-5 5" />;
+
+export function Pager({ total, page, size, onPage, onSize }: { total: number; page: number; size: number; onPage: (p: number) => void; onSize: (n: number) => void }) {
+  const pages = Math.max(1, Math.ceil(total / size));
   const current = Math.min(page, pages - 1);
-  const shown = rows.slice(current * size, current * size + size);
-  const footer = (
-    <>
-      <span className="num pager-count">{rows.length ? `${current * size + 1}–${current * size + shown.length} з ${rows.length}` : "0 з 0"}</span>
-      {pages > 1 && (
-        <nav className="pager" aria-label="Сторінки">
-          <button className="pg" disabled={current === 0} onClick={() => setPage(current - 1)} aria-label="Попередня сторінка">
-            ‹
-          </button>
-          {pageWindow(current, pages).map((i, k) =>
-            i === "…" ? (
-              <span key={`gap${k}`} className="pg-gap" aria-hidden="true">
-                …
-              </span>
-            ) : (
-              <button key={i} className={i === current ? "pg on" : "pg"} onClick={() => setPage(i)} aria-current={i === current ? "page" : undefined} aria-label={`Сторінка ${i + 1}`}>
-                {i + 1}
-              </button>
-            ),
-          )}
-          <button className="pg" disabled={current === pages - 1} onClick={() => setPage(current + 1)} aria-label="Наступна сторінка">
-            ›
-          </button>
-        </nav>
-      )}
-      <Seg label="Рядків на сторінці" value={String(size)} onChange={(v) => setSize(Number(v))} options={PAGE_SIZES.map((n) => ({ value: String(n), label: String(n) }))} />
-    </>
+  return (
+    <div className="foot">
+      <span className="num pager-count">{total ? `${current * size + 1}–${Math.min(total, (current + 1) * size)} з ${total}` : "0 з 0"}</span>
+      <nav className="pager" aria-label="Сторінки">
+        <button type="button" className="pg" disabled={current === 0} onClick={() => onPage(current - 1)} aria-label="Попередня сторінка">
+          <Left />
+        </button>
+        {pageWindow(current, pages).map((i, k) =>
+          i === "…" ? (
+            <span key={`gap${k}`} className="pg-gap" aria-hidden="true">
+              …
+            </span>
+          ) : (
+            <button type="button" key={i} className={i === current ? "pg on" : "pg"} onClick={() => onPage(i)} aria-current={i === current ? "page" : undefined} aria-label={`Сторінка ${i + 1}`}>
+              {i + 1}
+            </button>
+          ),
+        )}
+        <button type="button" className="pg" disabled={current === pages - 1} onClick={() => onPage(current + 1)} aria-label="Наступна сторінка">
+          <Right />
+        </button>
+      </nav>
+      <label className="pager-size">
+        На сторінці
+        <select
+          value={size}
+          onChange={(e) => {
+            onSize(Number(e.target.value));
+            onPage(0);
+          }}
+        >
+          {PAGE_SIZES.map((n) => (
+            <option key={n}>{n}</option>
+          ))}
+        </select>
+      </label>
+    </div>
   );
-  const reset = useCallback(() => setPage(0), []);
-  return { shown, footer, reset };
 }
 
 /* --- modal: focus stays inside; Esc and a click outside close it, but ask first when something
@@ -543,6 +563,25 @@ export function Modal({
           <p style={{ margin: 0 }}>Введене не збережеться.</p>
         </Modal>
       )}
+    </div>
+  );
+}
+
+/* --- the black strip of number tabs: its own block over the list; the white tab slides ---- */
+
+export type TabItem<T extends string> = { id: T; label: string; n: number; late?: boolean };
+
+export function Strip<T extends string>({ tabs, value, onChange, label = "Показати" }: { tabs: TabItem<T>[]; value: T; onChange: (id: T) => void; label?: string }) {
+  const at = Math.max(0, tabs.findIndex((t) => t.id === value));
+  return (
+    <div className="strip" role="group" aria-label={label} style={{ ["--n" as string]: tabs.length, ["--at" as string]: at }}>
+      <i aria-hidden="true" />
+      {tabs.map((t) => (
+        <button key={t.id} type="button" className={[t.id === value ? "on" : "", t.late && t.n ? "late" : ""].join(" ").trim() || undefined} aria-pressed={t.id === value} onClick={() => onChange(t.id)}>
+          <b className="num">{t.n}</b>
+          <span>{t.label}</span>
+        </button>
+      ))}
     </div>
   );
 }

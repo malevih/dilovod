@@ -1,7 +1,10 @@
 /* What a form needs once (stage1-shell.md, rules 8–9): what changed since it opened, and a
    request that cannot be sent twice. */
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, type DictionaryItem, type PersonPick } from "../api";
 import { message } from "../lib";
+import { useLive } from "../live";
+import { useUndo } from "./Undo";
 
 /** Values and whether they differ from the ones the form opened with (typed and erased = not changed). */
 export function useForm<T extends Record<string, unknown>>(initial: T) {
@@ -13,7 +16,13 @@ export function useForm<T extends Record<string, unknown>>(initial: T) {
     setStart(next);
     setValues(next);
   }, []);
-  return { values, set, dirty, reset };
+  /** The same thing came again from the server: what is not touched here follows it, what one has
+   *  typed stays. Compared inside the update: a letter typed at this very moment is not lost. */
+  const merge = useCallback((before: T, now: T) => {
+    setStart(now);
+    setValues((v) => Object.fromEntries(Object.keys(now).map((k) => [k, v[k] === before[k] ? now[k] : v[k]])) as T);
+  }, []);
+  return { values, set, dirty, reset, merge };
 }
 
 /** One request at a time: a second click while busy does nothing; the error stays by the action. */
@@ -40,27 +49,30 @@ export function useAction() {
 }
 
 /** Saves when one leaves a field (stage2-roles.md, rules 6–7): only what differs from the last
- *  saved values, so leaving an untouched field sends nothing. Saves go one after another, in
- *  order: leaving two fields quickly loses neither. commit() says whether the values are on the
- *  server: an action after it («Виконано») must not go on with the old ones. */
-export function useAutosave<T>(values: T, save: (values: T) => Promise<unknown>) {
-  const saved = useRef(JSON.stringify(values));
+ *  saved values, so leaving an untouched field sends nothing. ``save`` also gets the values that
+ *  are on the server, to send only what changed. Saves go one after another, in order: leaving two
+ *  fields quickly loses neither. commit() says whether the values are on the server: an action
+ *  after it («Виконано») must not go on with the old ones. */
+export function useAutosave<T>(values: T, save: (values: T, onServer: T) => Promise<unknown>) {
+  const asked = useRef(JSON.stringify(values)); // the last values given to save()
+  const server = useRef(values);
   const queue = useRef<Promise<boolean>>(Promise.resolve(true));
   const [error, setError] = useState("");
   const commit = useCallback(
     (next: T = values) => {
       const text = JSON.stringify(next);
-      if (text === saved.current) return queue.current;
-      saved.current = text;
+      if (text === asked.current) return queue.current;
+      asked.current = text;
       queue.current = queue.current
-        .then(() => save(next))
+        .then(() => save(next, server.current))
         .then(
           () => {
+            server.current = next;
             setError("");
             return true;
           },
           (e) => {
-            saved.current = ""; // not saved: the next leave tries again
+            asked.current = ""; // not saved: the next leave tries again
             setError(message(e));
             return false;
           },
@@ -69,8 +81,38 @@ export function useAutosave<T>(values: T, save: (values: T) => Promise<unknown>)
     },
     [values, save],
   );
-  const reset = useCallback((v: T) => void (saved.current = JSON.stringify(v)), []);
-  // read while rendering on purpose: the dialog asks before closing only while something is unsaved
-  const unsaved = JSON.stringify(values) !== saved.current;
+  /** ``fresh``: what the server has now; the values on the screen that differ stay unsaved. */
+  const reset = useCallback((fresh: T) => {
+    asked.current = JSON.stringify(fresh);
+    server.current = fresh;
+  }, []);
+  // read while rendering on purpose: the card asks before closing only while something is unsaved
+  const unsaved = JSON.stringify(values) !== asked.current;
   return { commit, reset, error, unsaved };
+}
+
+/** The page's data: now (unless ``now`` is false: the page asks itself), when one comes back to the window, and when the bell rings. */
+export function useFresh(load: () => unknown, now = true) {
+  const latest = useRef(load);
+  latest.current = load;
+  useEffect(() => {
+    if (now) latest.current();
+    const back = () => void latest.current();
+    window.addEventListener("focus", back);
+    return () => window.removeEventListener("focus", back);
+  }, [now]);
+  useLive((e) => e.action === "notified", () => void latest.current());
+}
+
+/** Whom and what one can pick; empty until loaded. */
+export function useOffice() {
+  const [office, setOffice] = useState<{ people: PersonPick[]; items: DictionaryItem[] }>({ people: [], items: [] });
+  const { say } = useUndo();
+  const load = () =>
+    Promise.all([api.people(), api.dictionaries()]).then(
+      ([people, items]) => setOffice({ people, items }),
+      (e) => say(message(e)),
+    );
+  useFresh(load);
+  return { ...office, reload: load };
 }

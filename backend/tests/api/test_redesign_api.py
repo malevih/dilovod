@@ -151,6 +151,7 @@ def test_8_the_tabs_say_what_the_lists_hold(office: Office) -> None:
         "prepared": 1,
     }
     assert office.numbers("bondar", kind="incoming") == ["3", "1", "2", "4"]  # urgent first
+    assert office.numbers("bondar", tab="open", sort="due")[0] == "3"
     assert office.numbers("bondar", who=office.ids["tkach"]) == ["3"]
     assert set(office.numbers("bondar", q="ткач")) == {"3"}
     assert office.ask("bondar", "get", "/api/documents", tab="nope").status_code == 422

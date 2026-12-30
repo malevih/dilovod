@@ -22,7 +22,7 @@ export default function StatsPage() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [failed, setFailed] = useState("");
   useEffect(() => {
-    document.title = "Статистика — Діловод";
+    document.title = "Звіт — Діловод";
   }, []);
   useEffect(() => {
     if (!start || !end) return;
@@ -39,7 +39,7 @@ export default function StatsPage() {
     <>
       <header className="topbar">
         <h1 id="page-title" tabIndex={-1}>
-          Статистика
+          Звіт
         </h1>
         <span className="spacer" />
         <label className="who-select">

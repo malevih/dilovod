@@ -1,17 +1,122 @@
-/* Every list is this table (stage1-shell.md, rule 13): search with ✕, sorting by the headers,
-   pages for long lists, an empty state that says what to do next. */
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { compare, SearchBox, SortHeader, usePages, useSort, type SortDir } from "./ui";
+/* Every list is a ListTable: headers that sort, one-line rows, pages below. Where the rows come
+   from is up to the page: useList searches, sorts and pages here; «Реєстр» lets the server do it.
+   DataTable is both in one card, with the title and the search (stage1-shell.md, rule 13). */
+import { useMemo, useState, type ReactNode } from "react";
+import { compare, Pager, SearchBox, SortHeader, usePageSize, useSort, type SortDir } from "./ui";
 
 export type Column<T> = {
   key: string;
   label: string;
   render: (row: T) => ReactNode;
-  /** sortable by this value */
-  sort?: (row: T) => string | number;
-  width?: number | string;
+  /** sortable by this value; ``true``: the server sorts by this column's key */
+  sort?: true | ((row: T) => string | number);
+  /** px, or nothing: the column takes what is left */
+  width?: number;
   align?: "right";
 };
+type Sort = { key: string; dir: SortDir; toggle: (key: string) => void };
+
+export function ListTable<T>({
+  rows,
+  columns,
+  rowKey,
+  sort,
+  onRow,
+  rowClass,
+  empty,
+  tall,
+}: {
+  rows: T[];
+  columns: Column<T>[];
+  rowKey: (row: T) => string | number;
+  sort: Sort;
+  onRow?: (row: T) => void;
+  rowClass?: (row: T) => string | undefined;
+  empty: ReactNode;
+  /** rows with a button in them */
+  tall?: boolean;
+}) {
+  return (
+    <div className="tbl-scroll">
+      <table className={["tbl", tall ? "tall" : "", columns.some((c) => c.width) ? "fixed" : ""].join(" ").trim()}>
+        <colgroup>
+          {columns.map((c) => (
+            <col key={c.key} style={{ width: c.width }} />
+          ))}
+        </colgroup>
+        <thead>
+          <tr>
+            {columns.map((c) =>
+              c.sort ? (
+                <SortHeader key={c.key} label={c.label} active={sort.key === c.key} dir={sort.dir} onClick={() => sort.toggle(c.key)} />
+              ) : (
+                <th key={c.key} style={{ textAlign: c.align }}>
+                  {c.label}
+                </th>
+              ),
+            )}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr
+              key={rowKey(r)}
+              className={[onRow ? "link" : "", rowClass?.(r) ?? ""].join(" ").trim() || undefined}
+              onClick={onRow && (() => onRow(r))}
+              // only the row itself: Enter in a field inside it is the field's
+              onKeyDown={onRow && ((e) => e.key === "Enter" && e.target === e.currentTarget && onRow(r))}
+              tabIndex={onRow ? 0 : undefined}
+            >
+              {columns.map((c) => (
+                <td key={c.key} style={{ textAlign: c.align }}>
+                  {c.render(r)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {rows.length === 0 && <div className="table-empty">{empty}</div>}
+    </div>
+  );
+}
+
+/** Search, order and pages of rows that are all here already. */
+export function useList<T>(rows: T[], columns: Column<T>[], initialSort: { key: string; dir: SortDir }, match: (row: T) => string) {
+  const [q, setQuery] = useState("");
+  const [page, setPage] = useState(0);
+  const [size, setSize] = usePageSize();
+  const sort = useSort<string>(initialSort.key, initialSort.dir);
+  const found = useMemo(() => {
+    const text = q.trim().toLowerCase();
+    const kept = text ? rows.filter((r) => match(r).toLowerCase().includes(text)) : rows;
+    const by = columns.find((c) => c.key === sort.key)?.sort;
+    return typeof by === "function" ? [...kept].sort((a, b) => compare(by(a), by(b)) * sort.dir) : kept;
+  }, [rows, q, match, columns, sort.key, sort.dir]);
+  const current = Math.min(page, Math.max(0, Math.ceil(found.length / size) - 1));
+  return {
+    q,
+    setQ: (text: string) => {
+      setQuery(text);
+      setPage(0); // a new search starts on the first page
+    },
+    sort,
+    found,
+    shown: found.slice(current * size, (current + 1) * size),
+    pager: <Pager total={found.length} page={current} size={size} onPage={setPage} onSize={setSize} />,
+    long: found.length > 10,
+    resetPage: () => setPage(0),
+  };
+}
+
+export const NothingFound = ({ q, onClear }: { q: string; onClear: () => void }) => (
+  <>
+    Нічого не знайдено за «{q}».{" "}
+    <button type="button" className="linkish" onClick={onClear}>
+      Очистити пошук
+    </button>
+  </>
+);
 
 export function DataTable<T>({
   title,
@@ -20,8 +125,6 @@ export function DataTable<T>({
   columns,
   rowKey,
   match,
-  query,
-  onQuery,
   searchLabel = "Пошук",
   placeholder = "Пошук",
   initialSort,
@@ -34,10 +137,8 @@ export function DataTable<T>({
   rows: T[];
   columns: Column<T>[];
   rowKey: (row: T) => string | number;
-  /** the text searched in, for searching here; or ``query``/``onQuery`` when the server searches */
-  match?: (row: T) => string;
-  query?: string;
-  onQuery?: (q: string) => void;
+  /** the text searched in */
+  match: (row: T) => string;
   searchLabel?: string;
   placeholder?: string;
   initialSort: { key: string; dir: SortDir };
@@ -46,75 +147,25 @@ export function DataTable<T>({
   /** shown when there are no rows at all (not when the search found nothing) */
   empty: ReactNode;
 }) {
-  const [own, setOwn] = useState("");
-  const q = onQuery ? (query ?? "") : own;
-  const setQ = onQuery ?? setOwn;
-  const sort = useSort<string>(initialSort.key, initialSort.dir);
-  const shownRows = useMemo(() => {
-    const text = q.trim().toLowerCase();
-    const found = !onQuery && text && match ? rows.filter((r) => match(r).toLowerCase().includes(text)) : rows;
-    const by = columns.find((c) => c.key === sort.key)?.sort;
-    return by ? [...found].sort((a, b) => compare(by(a), by(b)) * sort.dir) : found;
-  }, [rows, q, onQuery, match, columns, sort.key, sort.dir]);
-  const { shown, footer, reset } = usePages(shownRows);
-  useEffect(reset, [q, reset]); // a new search starts on the first page
-
+  const list = useList(rows, columns, initialSort, match);
   return (
     <section className="card">
       <div className="card-head">
         <h2>{title}</h2>
         <span className="spacer" />
         {right}
-        <SearchBox value={q} onChange={setQ} placeholder={placeholder} label={searchLabel} width={300} />
+        <SearchBox value={list.q} onChange={list.setQ} placeholder={placeholder} label={searchLabel} width={300} />
       </div>
-      {shownRows.length === 0 ? (
-        <div className="table-empty">
-          {q ? (
-            <>
-              Нічого не знайдено за «{q}».{" "}
-              <button type="button" className="linkish" onClick={() => setQ("")}>
-                Очистити пошук
-              </button>
-            </>
-          ) : (
-            empty
-          )}
-        </div>
-      ) : (
-        <table className="tbl">
-          <thead>
-            <tr>
-              {columns.map((c) =>
-                c.sort ? (
-                  <SortHeader key={c.key} label={c.label} active={sort.key === c.key} dir={sort.dir} onClick={() => sort.toggle(c.key)} />
-                ) : (
-                  <th key={c.key} style={{ width: c.width, textAlign: c.align }}>
-                    {c.label}
-                  </th>
-                ),
-              )}
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((r) => (
-              <tr
-                key={rowKey(r)}
-                className={[onRow ? "link" : "", rowClass?.(r) ?? ""].join(" ").trim() || undefined}
-                onClick={onRow && (() => onRow(r))}
-                onKeyDown={onRow && ((e) => e.key === "Enter" && onRow(r))}
-                tabIndex={onRow ? 0 : undefined}
-              >
-                {columns.map((c) => (
-                  <td key={c.key} style={{ width: c.width, textAlign: c.align }}>
-                    {c.render(r)}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {shownRows.length > 20 && <div className="foot">{footer}</div>}
+      <ListTable
+        rows={list.shown}
+        columns={columns}
+        rowKey={rowKey}
+        sort={list.sort}
+        onRow={onRow}
+        rowClass={rowClass}
+        empty={list.q ? <NothingFound q={list.q} onClear={() => list.setQ("")} /> : empty}
+      />
+      {list.long && list.pager}
     </section>
   );
 }

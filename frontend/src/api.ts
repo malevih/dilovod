@@ -90,7 +90,8 @@ export type UserRow = {
 
 /** Documents (docs/contracts/two-chiefs.md, prepared-and-cases.md). */
 export type Person = { id: number; name: string };
-export type PersonPick = Person & { role: Role };
+/** ``load``: documents «В роботі»; the server says it only to начальники */
+export type PersonPick = Person & { role: Role; load: number };
 export type DocState = "unassigned" | "work" | "review" | "closed" | "prepared";
 /** The actions «Скасувати» undoes (backend application/documents.py UNDOABLE). */
 export type UndoAction = "document_registered" | "document_assigned" | "document_completed" | "document_approved" | "document_returned" | "document_filed" | "filing_changed";
@@ -128,15 +129,29 @@ export type Doc = {
   prepared_id: number | null;
   filing: Filing | null;
   urgent: boolean; // «Терміново» (stages4-7.md, rules 1–3)
+  helpers: Person[]; // помічники (redesign.md, rule 1)
+  summary_editor: Person | null; // «ред.» (rule 5)
 };
+/** «Реєстр» (redesign.md, rules 7–8): the server searches, sorts and pages. */
+export type DocTab = "all" | "open" | "today" | "unassigned" | "late" | "work" | "review" | "closed" | "prepared";
+export type DocSort = "state" | "number" | "date" | "summary" | "who" | "due" | "case";
+export type DocFilter = { kind?: Doc["kind"]; tab?: DocTab; q?: string; who?: number; start?: string; end?: string; sort?: DocSort; desc?: boolean };
+export type DocPage = { rows: Doc[]; counts: Record<DocTab, number> };
+export type Load = { person: Person; work: number; late: number; review: number; closed: number; on_time: number };
+export type HistoryLine = { at: string; name: string; label: string; details: string };
+export type BellLine = { id: number; document_id: number; number: string; title: string; summary: string; at: string; read: boolean };
+const query = (f: Record<string, unknown>) => new URLSearchParams(Object.entries(f).flatMap(([k, v]) => (v === undefined || v === "" || v === null ? [] : [[k, String(v)]])));
+/** The same filter as a file. */
+export const documentsFile = (f: DocFilter) => `/api/documents.xlsx?${query(f)}`;
 export type DocFields = {
   classification_id: number | null;
   summary: string;
   copy_number: string;
   sheets: number | null;
-  result_id?: number | null;
-  prepared_id?: number | null;
+  result_id: number | null;
+  prepared_id: number | null;
 };
+type PreparedFields = Partial<Omit<DocFields, "result_id" | "prepared_id">>;
 export type CaseRow = {
   id: number;
   number: string;
@@ -144,6 +159,7 @@ export type CaseRow = {
   classification_id: number | null;
   responsible: Person;
   waiting: number;
+  count: number;
 };
 export type CaseEntry = {
   document_id: number;
@@ -153,6 +169,7 @@ export type CaseEntry = {
   sheets: string;
   location: Location;
   location_label: string;
+  summary: string | null; // null: he may not see the document itself
 };
 export type CaseCard = CaseRow & { entries: CaseEntry[] };
 
@@ -284,21 +301,29 @@ export const api = {
     request<UserRow>(`/api/users/${userId}/chief`, { ...json({ chief_id }), method: "PUT" }),
 
   people: () => request<PersonPick[]>("/api/people"),
-  documents: (mine = false, q = "") =>
-    request<Doc[]>(`/api/documents?${new URLSearchParams({ mine: String(mine), q })}`),
+  documents: (filter: DocFilter, page = 0, per = 20) => request<DocPage>(`/api/documents?${query({ ...filter, page, per })}`),
+  desk: () => request<Doc[]>("/api/desk"),
+  workload: (start?: string, end?: string) => request<Load[]>(`/api/workload?${query({ start, end })}`),
+  history: (id: number) => request<HistoryLine[]>(`/api/documents/${id}/history`),
+  notifications: () => request<{ unread: number; lines: BellLine[] }>("/api/notifications"),
+  /** without an id: all of them */
+  readNotification: (id?: number) => request<void>("/api/notifications/read", json({ id: id ?? null })),
   document: (id: number) => request<Doc>(`/api/documents/${id}`),
-  register: (body: { number: string; doc_date: string; resolution_id: number | null; super_deadline: string; addressee_ids: number[]; urgent: boolean }) =>
+  register: (body: { number: string; doc_date: string; resolution_id: number | null; super_deadline: string; addressee_ids: number[]; urgent: boolean; summary: string }) =>
     request<Doc>("/api/documents", json(body)),
-  createPrepared: (body: { number: string; doc_date: string; chief_id: number } & DocFields) =>
+  createPrepared: (body: { number: string; doc_date: string; chief_id: number } & PreparedFields) =>
     request<Doc>("/api/prepared", json(body)),
-  editPrepared: (id: number, body: { doc_date: string; chief_id: number } & DocFields) =>
+  editPrepared: (id: number, body: { doc_date: string; chief_id: number } & PreparedFields) =>
     request<Doc>(`/api/prepared/${id}`, { ...json(body), method: "PUT" }),
   /** «Виконаю сам»: one's own id */
-  assign: (id: number, executor_id: number, dept_deadline: string | null) =>
-    request<Doc>(`/api/documents/${id}/assign`, json({ executor_id, dept_deadline })),
+  assign: (id: number, executor_id: number, dept_deadline: string | null, helper_ids: number[] = []) =>
+    request<Doc>(`/api/documents/${id}/assign`, json({ executor_id, dept_deadline, helper_ids })),
+  setHelpers: (id: number, helper_ids: number[]) =>
+    request<Doc>(`/api/documents/${id}/helpers`, { ...json({ helper_ids }), method: "PUT" }),
   reassign: (id: number, executor_id: number, dept_deadline: string | null) =>
     request<Doc>(`/api/documents/${id}/reassign`, json({ executor_id, dept_deadline })),
-  fill: (id: number, fields: DocFields) =>
+  /** only the changed fields: another person may be filling the rest (redesign.md, rule 4) */
+  fill: (id: number, fields: Partial<DocFields>) =>
     request<Doc>(`/api/documents/${id}/fields`, { ...json(fields), method: "PUT" }),
   complete: (id: number) => request<Doc>(`/api/documents/${id}/complete`, { method: "POST" }),
   approve: (id: number) => request<Doc>(`/api/documents/${id}/approve`, { method: "POST" }),
@@ -318,6 +343,8 @@ export const api = {
   setReconcile: (userId: number, everything: boolean, chief_id: number | null) =>
     request<UserRow>(`/api/users/${userId}/reconcile`, { ...json({ everything, chief_id }), method: "PUT" }),
   cases: () => request<CaseRow[]>("/api/cases"),
+  startCase: (number: string, title: string, responsible_id: number | null) =>
+    request<CaseCard>("/api/cases", json({ number, title, responsible_id })),
   caseChoices: () => request<{ id: number; number: string; title: string }[]>("/api/cases/choices"),
   caseCard: (id: number) => request<CaseCard>(`/api/cases/${id}`),
   setResponsible: (id: number, user_id: number) =>
