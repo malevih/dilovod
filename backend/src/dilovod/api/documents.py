@@ -75,6 +75,7 @@ class DocumentOut(BaseModel):
     result_id: int | None
     prepared_id: int | None
     filing: FilingOut | None = None
+    urgent: bool = False
 
     @classmethod
     def of(cls, document: Document, filed: tuple[Filing, Case] | None = None) -> DocumentOut:
@@ -100,6 +101,7 @@ class DocumentOut(BaseModel):
             result_id=document.fields.result_id,
             prepared_id=document.fields.prepared_id,
             filing=FilingOut.of(*filed) if filed else None,
+            urgent=document.urgent,
         )
 
 

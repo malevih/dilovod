@@ -1,79 +1,56 @@
-/* «Користувачі» (admin only): search, filter, sort, create, name and role, new password, sessions (1.6.2), block / unblock. */
+/* «Користувачі» (admin only): search, filter, sort, create, name and role, начальник, «Звірка»
+   (stages4-7.md, rule 13), new password, sessions, block / unblock — on the shared table (rule 17). */
 import { AdminHeader } from "../components/AdminHeader";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useLive } from "../live";
 import { api, ApiError, type User, type UserRow } from "../api";
 import { BlockDialog, EditUserDialog, NewUserDialog, PasswordDialog } from "../components/UserDialogs";
 import { SessionsDialog } from "../components/Sessions";
-import { compare, Icon, Loading, RowMenu, SearchBox, SortHeader, Toast, useSort } from "../components/ui";
+import { DataTable } from "../components/DataTable";
+import { Icon, Loading, RowMenu, Toast } from "../components/ui";
 import { when } from "../lib";
 
-type Key = "name" | "role" | "state" | "last" | "created";
 type Filter = "all" | "active" | "blocked";
-
-const COLUMNS: [Key, string][] = [
-  ["name", "Користувач"],
-  ["role", "Роль"],
-  ["state", "Стан"],
-  ["last", "Останній вхід"],
-  ["created", "Створено"],
-];
-
-const KEYS: Record<Key, (u: UserRow) => string | number> = {
-  name: (u) => u.name.toLowerCase(),
-  role: (u) => u.role_label,
-  state: (u) => (u.blocked ? 1 : 0),
-  last: (u) => u.last_login ?? "",
-  created: (u) => u.created_at,
-};
-
-const CHIPS: [Filter, string][] = [
+const FILTERS: [Filter, string][] = [
   ["all", "Усі"],
   ["active", "Активні"],
   ["blocked", "Заблоковані"],
 ];
-
 const fits = (u: UserRow, f: Filter) => f === "all" || (f === "blocked") === u.blocked;
+const fullName = (u: UserRow) => (u.last_name ? `${u.last_name} ${u.first_name}` : u.login);
+/** «—», «усе», or the id of the начальник whose відділ */
+const reconcileOf = (u: UserRow) => (u.reconcile_all ? "all" : u.reconcile_chief_id ? String(u.reconcile_chief_id) : "");
 
 export default function UsersPage({ me }: { me: User }) {
   const [rows, setRows] = useState<UserRow[] | null>(null);
   const [error, setError] = useState("");
-  const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [dialog, setDialog] = useState<{ kind: "new" } | { kind: "edit" | "password" | "block" | "sessions"; user: UserRow } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const sort = useSort<Key>("name", 1);
 
   const load = useCallback(() => {
     api.users().then(setRows, (e) => setError(e instanceof ApiError ? e.message : String(e)));
   }, []);
   useEffect(() => {
-    document.title = "Користувачі — dilovod";
+    document.title = "Користувачі — Діловод";
     load();
   }, [load]);
   useLive((e) => e.action.startsWith("user_"), load); // another admin's change (ADR-0032)
-
-  const shown = useMemo(() => {
-    const text = q.trim().toLowerCase();
-    return (rows ?? [])
-      .filter((u) => fits(u, filter) && (!text || u.login.includes(text) || `${u.last_name} ${u.first_name}`.toLowerCase().includes(text)))
-      .sort((a, b) => compare(KEYS[sort.key](a), KEYS[sort.key](b)) * sort.dir);
-  }, [rows, q, filter, sort.key, sort.dir]);
+  const chiefs = (rows ?? []).filter((c) => c.role === "chief" && !c.blocked);
+  const change = async (call: Promise<unknown>, text: string) => {
+    try {
+      await call;
+      done(text);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : String(err));
+    }
+  };
 
   const done = (text: string) => {
     setDialog(null);
     setToast(text);
     load();
   };
-  const unblock = async (u: UserRow) => {
-    try {
-      await api.unblock(u.id);
-      done(`${u.name} знову може входити`);
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : String(e));
-    }
-  };
-
   return (
     <>
       <AdminHeader>
@@ -83,114 +60,118 @@ export default function UsersPage({ me }: { me: User }) {
         </button>
       </AdminHeader>
       <div className="content">
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
-          {CHIPS.map(([id, label]) => (
-            <button key={id} className={filter === id ? "chip on" : "chip"} aria-pressed={filter === id} onClick={() => setFilter(id)}>
-              {label} <b>{(rows ?? []).filter((u) => fits(u, id)).length}</b>
-            </button>
-          ))}
-          <span className="spacer" />
-          <SearchBox value={q} onChange={setQ} placeholder="Пошук за прізвищем або логіном" label="Пошук користувачів" width={320} />
-        </div>
-        {error && <div className="alert err" role="alert"><b>!</b><span>{error}</span></div>}
+        {error && <p className="error" role="alert">{error}</p>}
         {!rows && !error && <Loading />}
         {rows && (
-          <section className="card" style={{ overflow: "hidden" }}>
-            <table className="tbl">
-              <thead>
-                <tr>
-                  {COLUMNS.map(([key, label]) => (
-                    <SortHeader key={key} label={label} active={sort.key === key} dir={sort.dir} onClick={() => sort.toggle(key)} />
+          <DataTable
+            title="Користувачі"
+            right={
+              <label className="who-select">
+                <span className="muted">Показати</span>
+                <select value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
+                  {FILTERS.map(([v, l]) => (
+                    <option key={v} value={v}>
+                      {l} {rows.filter((u) => fits(u, v)).length}
+                    </option>
                   ))}
-                  <th style={{ textAlign: "right" }}>Дії</th>
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map((u) => {
-                  const plain = u.role === "user";
-                  const self = u.id === me.id;
-                  return (
-                    <tr key={u.id} style={{ opacity: u.blocked ? 0.6 : 1 }}>
-                      <td>
-                        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                          <span className="initial" aria-hidden="true">{u.name.slice(0, 1)}</span>
-                          <span style={{ display: "flex", flexDirection: "column" }}>
-                            <b>
-                              {u.last_name ? `${u.last_name} ${u.first_name}` : u.login}
-                              {self && <span className="muted" style={{ fontSize: 12, fontWeight: 400 }}> (ви)</span>}
-                            </b>
-                            {u.last_name && <span className="muted" style={{ fontSize: 12 }}>{[u.rank, u.login].filter(Boolean).join(" · ")}</span>}
-                          </span>
-                        </div>
-                      </td>
-                      <td>
-                        <span className="pill" style={plain ? { color: "var(--ink-2)", background: "var(--line-2)" } : { color: "var(--blue-ink)", background: "var(--blue-bg)" }}>
-                          {u.role_label.slice(0, 1).toUpperCase() + u.role_label.slice(1)}
-                        </span>
-                        {plain && (
-                          <div style={{ marginTop: 6 }}>
-                            <select
-                              className="sel"
-                              aria-label={`Начальник: ${u.name}`}
-                              value={u.chief_id ?? ""}
-                              onChange={async (e) => {
-                                try {
-                                  await api.setUserChief(u.id, e.target.value ? Number(e.target.value) : null);
-                                  done(`${u.name}: начальника змінено`);
-                                } catch (err) {
-                                  setError(err instanceof ApiError ? err.message : String(err));
-                                }
-                              }}
-                            >
-                              <option value="">начальник не вказаний</option>
-                              {(rows ?? [])
-                                .filter((c) => c.role === "chief" && !c.blocked)
-                                .map((c) => (
-                                  <option key={c.id} value={c.id}>
-                                    начальник: {c.name}
-                                  </option>
-                                ))}
-                            </select>
-                          </div>
-                        )}
-                      </td>
-                      <td>
-                        <span className={`pill ${u.blocked ? "err" : "ok"}`}>{u.blocked ? "Заблокований" : "Активний"}</span>
-                      </td>
-                      <td style={{ color: "var(--ink-2)" }}>{u.last_login ? when(u.last_login) : "ще не входив"}</td>
-                      <td className="muted">{new Date(u.created_at).toLocaleDateString("uk-UA")}</td>
-                      <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-                        <RowMenu
-                          label={`Дії: ${u.name}`}
-                          items={[
-                            { label: "Змінити", icon: "edit", onClick: () => setDialog({ kind: "edit", user: u }) },
-                            { label: "Новий пароль", icon: "lock", onClick: () => setDialog({ kind: "password", user: u }) },
-                            { label: "Сеанси", icon: "user", onClick: () => setDialog({ kind: "sessions", user: u }) },
-                            ...(self
-                              ? []
-                              : u.blocked
-                                ? [{ label: "Розблокувати", icon: "user" as const, onClick: () => unblock(u) }]
-                                : [{ label: "Заблокувати", icon: "lock" as const, onClick: () => setDialog({ kind: "block", user: u }), danger: true }]),
-                          ]}
-                        />
-                      </td>
-                    </tr>
-                  );
-                })}
-                {!shown.length && (
-                  <tr>
-                    <td colSpan={6} style={{ padding: 36, textAlign: "center", color: "var(--muted)" }}>
-                      {q.trim() ? `Нікого не знайдено за запитом «${q.trim()}».` : "У цьому фільтрі нікого немає."}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </section>
+                </select>
+              </label>
+            }
+            rows={rows.filter((u) => fits(u, filter))}
+            rowKey={(u) => u.id}
+            match={(u) => `${u.login} ${u.last_name} ${u.first_name}`}
+            placeholder="Прізвище або логін"
+            searchLabel="Пошук користувачів"
+            initialSort={{ key: "name", dir: 1 }}
+            rowClass={(u) => (u.blocked ? "done" : undefined)}
+            empty="Нікого немає."
+            columns={[
+              {
+                key: "name",
+                label: "Користувач",
+                sort: (u) => fullName(u).toLowerCase(),
+                render: (u) => (
+                  <span className="cut" title={[u.rank, u.login].filter(Boolean).join(" · ")}>
+                    <b>{fullName(u)}</b>
+                    {u.id === me.id && <span className="muted"> (ви)</span>}
+                    <span className="muted"> · {u.login}</span>
+                  </span>
+                ),
+              },
+              { key: "role", label: "Роль", render: (u) => u.role_label, sort: (u) => u.role_label },
+              {
+                key: "chief",
+                label: "Начальник",
+                sort: (u) => chiefs.find((c) => c.id === u.chief_id)?.name ?? "",
+                render: (u) =>
+                  u.role === "user" ? (
+                    <select
+                      aria-label={`Начальник: ${u.name}`}
+                      value={u.chief_id ?? ""}
+                      onChange={(e) => change(api.setUserChief(u.id, e.target.value ? Number(e.target.value) : null), `${u.name}: начальника змінено`)}
+                    >
+                      <option value="">—</option>
+                      {chiefs.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <span className="muted">—</span>
+                  ),
+              },
+              {
+                key: "reconcile",
+                label: "Звірка",
+                sort: reconcileOf,
+                render: (u) =>
+                  u.role === "admin" ? (
+                    <span className="muted">—</span>
+                  ) : (
+                    <select
+                      aria-label={`Звірка: ${u.name}`}
+                      value={reconcileOf(u)}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        change(api.setReconcile(u.id, v === "all", v && v !== "all" ? Number(v) : null), `${u.name}: звірку змінено`);
+                      }}
+                    >
+                      <option value="">—</option>
+                      <option value="all">усе</option>
+                      {chiefs.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          відділ {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  ),
+              },
+              { key: "state", label: "Стан", render: (u) => (u.blocked ? "Заблокований" : "Активний"), sort: (u) => Number(u.blocked) },
+              { key: "last", label: "Останній вхід", render: (u) => (u.last_login ? when(u.last_login) : <span className="muted">ще не входив</span>), sort: (u) => u.last_login ?? "" },
+              {
+                key: "menu",
+                label: "",
+                align: "right",
+                render: (u) => (
+                  <RowMenu
+                    label={`Дії: ${u.name}`}
+                    items={[
+                      { label: "Змінити", icon: "edit", onClick: () => setDialog({ kind: "edit", user: u }) },
+                      { label: "Новий пароль", icon: "lock", onClick: () => setDialog({ kind: "password", user: u }) },
+                      { label: "Сеанси", icon: "user", onClick: () => setDialog({ kind: "sessions", user: u }) },
+                      ...(u.id === me.id
+                        ? []
+                        : u.blocked
+                          ? [{ label: "Розблокувати", icon: "user" as const, onClick: () => change(api.unblock(u.id), `${u.name} знову може входити`) }]
+                          : [{ label: "Заблокувати", icon: "lock" as const, onClick: () => setDialog({ kind: "block", user: u }), danger: true }]),
+                    ]}
+                  />
+                ),
+              },
+            ]}
+          />
         )}
-        <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-          Заблокований користувач не може увійти, але його дії лишаються в журналі. Видалити користувача не можна: так журнал завжди знає, хто що зробив.
-        </p>
       </div>
       {dialog?.kind === "new" && <NewUserDialog onClose={() => setDialog(null)} onDone={(name) => done(`Користувача ${name} створено`)} />}
       {dialog?.kind === "edit" && <EditUserDialog user={dialog.user} onClose={() => setDialog(null)} onDone={(name) => done(`Зміни для ${name} збережено`)} />}

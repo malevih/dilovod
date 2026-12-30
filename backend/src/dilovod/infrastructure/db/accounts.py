@@ -37,6 +37,7 @@ class User:
     last_name: str = ""
     first_name: str = ""
     rank: str | None = None  # 1.8: «капітан»; None: не вказано
+    reconcile: bool = False  # may do «Звірка» (stages4-7.md, rule 13)
 
     @property
     def is_admin(self) -> bool:
@@ -116,7 +117,14 @@ class Accounts:
         if row is None:
             return None
         user = User(
-            row.id, row.login, row.role, row.blocked_at, row.last_name, row.first_name, row.rank
+            row.id,
+            row.login,
+            row.role,
+            row.blocked_at,
+            row.last_name,
+            row.first_name,
+            row.rank,
+            row.reconcile_all or row.reconcile_chief_id is not None,
         )
         return user, row.password_hash
 
@@ -163,6 +171,8 @@ class Accounts:
                 UserRow.last_name,
                 UserRow.first_name,
                 UserRow.rank,
+                UserRow.reconcile_all,
+                UserRow.reconcile_chief_id,
                 SessionRow.id.label("session_id"),
                 SessionRow.created_at,
                 SessionRow.last_seen_at,
@@ -182,7 +192,16 @@ class Accounts:
             return None
         if touch:
             self._touch(row.session_id)
-        user = User(row.id, row.login, row.role, None, row.last_name, row.first_name, row.rank)
+        user = User(
+            row.id,
+            row.login,
+            row.role,
+            None,
+            row.last_name,
+            row.first_name,
+            row.rank,
+            row.reconcile_all or row.reconcile_chief_id is not None,
+        )
         return SignedIn(user, row.session_id, row.ip, row.ip_changed_at is not None, row.other_ip)
 
     def mark_ip_changed(self, session_id: int, ip: str | None) -> None:

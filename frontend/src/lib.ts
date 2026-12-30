@@ -1,5 +1,5 @@
 /* Shared formats: dates, session limits, ranks. */
-import type { Role } from "./api";
+import type { Doc, Role } from "./api";
 
 /** «сьогодні, 15:51», «вчора, 17:05», «22.10, 14:12». */
 export function when(iso: string | null): string {
@@ -78,4 +78,27 @@ export function pageWindow(current: number, pages: number): (number | "…")[] {
   if (current >= pages - 3) middle.push(pages - 4, pages - 3, pages - 2);
   const keep = [...new Set([0, ...middle, pages - 1])].filter((i) => i >= 0 && i < pages).sort((x, y) => x - y);
   return keep.flatMap((i, k) => (k && i - keep[k - 1] > 1 ? (["…", i] as const) : ([i] as const)));
+}
+
+/** «Календар» (stages4-7.md, rule 5): the deadline that counts. */
+export const dueOf = (d: Doc) => d.dept_deadline ?? d.super_deadline;
+/** Overdue: past the deadline and not yet handed in for review. */
+export const lateDoc = (d: Doc) => d.state !== "review" && daysLeft(dueOf(d)) < 0;
+/** Day colours (rule 7): red — something overdue; yellow — without executor; dot — urgent. */
+export function dayMarks(docs: Doc[]): Record<"late" | "wait" | "urgent", string[]> {
+  const days = (keep: (d: Doc) => boolean) => [...new Set(docs.filter(keep).map(dueOf))];
+  return { late: days(lateDoc), wait: days((d) => d.state === "unassigned"), urgent: days((d) => d.urgent) };
+}
+
+export type Period = "week" | "month" | "quarter" | "year";
+/** «Статистика» (rule 9): the calendar week, month, quarter or year that holds ``today``. */
+export function periodOf(kind: Period, today: string): [string, string] {
+  const d = dateOf(today);
+  if (kind === "week") {
+    const start = addDays(today, -((d.getDay() + 6) % 7));
+    return [start, addDays(start, 6)];
+  }
+  const months = { month: 1, quarter: 3, year: 12 }[kind];
+  const first = Math.floor(d.getMonth() / months) * months;
+  return [isoOf(new Date(d.getFullYear(), first, 1)), isoOf(new Date(d.getFullYear(), first + months, 0))];
 }

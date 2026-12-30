@@ -3,7 +3,7 @@
 
 export type Role = "admin" | "superchief" | "chief" | "user";
 /** ``name`` is «Коваленко О.», or the login when no name was given. */
-export type User = { id: number; login: string; name: string; role: Role; role_label: string; rank: string | null };
+export type User = { id: number; login: string; name: string; role: Role; role_label: string; rank: string | null; reconcile?: boolean };
 
 
 /** «Мій профіль» (1.8). */
@@ -84,6 +84,8 @@ export type UserRow = {
   blocked: boolean;
   blocked_at: string | null;
   chief_id: number | null; // whose підлеглий (prepared-and-cases, rule 1)
+  reconcile_all: boolean; // «Звірка» of everything (stages4-7.md, rule 13)
+  reconcile_chief_id: number | null; // «Звірка» of this начальник's відділ
 };
 
 /** Documents (docs/contracts/two-chiefs.md, prepared-and-cases.md). */
@@ -125,6 +127,7 @@ export type Doc = {
   result_id: number | null;
   prepared_id: number | null;
   filing: Filing | null;
+  urgent: boolean; // «Терміново» (stages4-7.md, rules 1–3)
 };
 export type DocFields = {
   classification_id: number | null;
@@ -219,6 +222,18 @@ const json = (body: unknown): RequestInit => ({
 });
 
 
+/** «Статистика» (stages4-7.md, rules 9–12). */
+export type Stats = {
+  incoming: number;
+  prepared: number;
+  closed: number;
+  people: { person: Person; received: number; on_time: number; late: number; overdue: number }[];
+  results: { name: string; count: number }[];
+};
+/** «Звірка» (stages4-7.md, rules 13–16). */
+export type Mark = { found: boolean; comment: string; by: string; at: string };
+export type ReconcileRow = { document: Doc; mark: Mark | null };
+
 export const api = {
   me: () => request<User>("/api/me"),
   appVersion: () => request<{ version: string }>("/api/version"),
@@ -272,7 +287,7 @@ export const api = {
   documents: (mine = false, q = "") =>
     request<Doc[]>(`/api/documents?${new URLSearchParams({ mine: String(mine), q })}`),
   document: (id: number) => request<Doc>(`/api/documents/${id}`),
-  register: (body: { number: string; doc_date: string; resolution_id: number | null; super_deadline: string; addressee_ids: number[] }) =>
+  register: (body: { number: string; doc_date: string; resolution_id: number | null; super_deadline: string; addressee_ids: number[]; urgent: boolean }) =>
     request<Doc>("/api/documents", json(body)),
   createPrepared: (body: { number: string; doc_date: string; chief_id: number } & DocFields) =>
     request<Doc>("/api/prepared", json(body)),
@@ -295,6 +310,13 @@ export const api = {
     request<void>(`/api/documents/${id}/filing`, { ...json({ volume, sheets, location }), method: "PUT" }),
   /** «Скасувати» (stage2-roles.md): null — the undone action was the registration, the document is gone. */
   undo: (id: number, action: UndoAction) => request<Doc | undefined>(`/api/documents/${id}/undo`, json({ action })).then((d) => d ?? null),
+  markUrgent: (id: number, urgent: boolean) => request<Doc>(`/api/documents/${id}/urgent`, { ...json({ urgent }), method: "PUT" }),
+  calendar: (start: string, end: string) => request<Doc[]>(`/api/calendar?start=${start}&end=${end}`),
+  stats: (start: string, end: string) => request<Stats>(`/api/stats?start=${start}&end=${end}`),
+  reconcile: () => request<ReconcileRow[]>("/api/reconcile"),
+  mark: (id: number, found: boolean, comment = "") => request<Mark>(`/api/reconcile/${id}`, { ...json({ found, comment }), method: "PUT" }),
+  setReconcile: (userId: number, everything: boolean, chief_id: number | null) =>
+    request<UserRow>(`/api/users/${userId}/reconcile`, { ...json({ everything, chief_id }), method: "PUT" }),
   cases: () => request<CaseRow[]>("/api/cases"),
   caseChoices: () => request<{ id: number; number: string; title: string }[]>("/api/cases/choices"),
   caseCard: (id: number) => request<CaseCard>(`/api/cases/${id}`),

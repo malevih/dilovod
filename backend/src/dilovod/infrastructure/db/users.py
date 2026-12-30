@@ -26,6 +26,8 @@ class UserRecord:
     first_name: str = ""
     rank: str | None = None  # 1.8
     chief_id: int | None = None  # his начальник (prepared-and-cases, rule 1)
+    reconcile_all: bool = False  # «Звірка» of everything (stages4-7.md, rule 13)
+    reconcile_chief_id: int | None = None  # «Звірка» of this начальник's відділ
 
     @property
     def name(self) -> str:
@@ -79,6 +81,12 @@ class UserDirectory:
             raise NotFoundError(f"user {user_id}")
         row.chief_id = chief_id
 
+    def set_reconcile(self, user_id: int, everything: bool, chief_id: int | None) -> None:
+        row = self.session.get(UserRow, user_id)
+        if row is None:
+            raise NotFoundError(f"user {user_id}")
+        row.reconcile_all, row.reconcile_chief_id = everything, chief_id
+
     def set_blocked(self, user_id: int, at: datetime | None) -> None:
         row = self.session.get(UserRow, user_id)
         if row is None:
@@ -98,4 +106,6 @@ def _record(row: UserRow, last_login: datetime | None) -> UserRecord:
         row.first_name,
         row.rank,
         row.chief_id,
+        row.reconcile_all,
+        row.reconcile_chief_id,
     )

@@ -550,7 +550,7 @@ function Move-DataTo([string]$From, [string]$To) {
     $ps = Invoke-Compose -Arguments @('ps', '--status', 'running', '--format', '{{.Service}}')
     if ($ps.Code -eq 0 -and $ps.Text.Trim()) {
         Step-Progress $pr 2 'Програма тепер працює з нової папки, до 2 хвилин.'
-        $err = Start-Procheck
+        $err = Start-Dilovod
     }
     Close-Progress $pr (-not $err)
     return $err
@@ -632,7 +632,7 @@ function Sync-DbPassword {
     return $null
 }
 
-function Start-Procheck {
+function Start-Dilovod {
     $err = Sync-DbPassword
     if ($err) { return $err }
     $r = Invoke-Compose -Arguments @('up', '-d', '--wait', '--wait-timeout', '300', '--remove-orphans') -TimeoutSec 420
@@ -1099,7 +1099,7 @@ function Restore-FromBackup($Point, $Progress) {
         $err = Restore-Storage (Join-Path $Point.Path 'storage')
     }
     Step-Progress $Progress 3 'До 2 хвилин.'
-    $startErr = Start-Procheck  # also after a failure: dilovod must not stay stopped
+    $startErr = Start-Dilovod  # also after a failure: dilovod must not stay stopped
     Remove-OldBackups 'copy' $KeepCopies
     if ($err) { return "$err`n`ndilovod запущено знову. Копія стану перед відновленням: $($safety.Path)" }
     if ($startErr) { return $startErr }
@@ -1166,7 +1166,7 @@ function Invoke-DockerRestart([switch]$Ask) {
     if ([System.Windows.Forms.MessageBox]::Show($text, 'dilovod', 'YesNo', 'Question') -ne 'Yes') { return $false }
     $pr = New-Progress 'Перезапуск Docker' @('Закриваємо Docker Desktop', 'wsl --shutdown', 'Запускаємо Docker Desktop', 'Запускаємо dilovod')
     $err = Restart-DockerDesktop $pr
-    if (-not $err) { Step-Progress $pr 3 'До 2 хвилин.'; $err = Start-Procheck }
+    if (-not $err) { Step-Progress $pr 3 'До 2 хвилин.'; $err = Start-Dilovod }
     Close-Progress $pr (-not $err)
     if ($err) { Show-Error $err 'Після перезапуску Docker dilovod не запустився'; return $false }
     Write-SetupLog 'Docker перезапущено, dilovod працює'
@@ -1458,7 +1458,7 @@ function Show-Wizard {
         Set-Addresses $s $address.Text.Trim()
         Write-Settings $s
         $startStatus.Text = "Запускаємо… (до 5 хвилин при першому запуску)"
-        $err = Start-Procheck
+        $err = Start-Dilovod
         if ($err) {
             $startStatus.Text = "Не вдалося запустити.`r`n`r`n" + ($err -replace "`n", "`r`n"); $startButton.Enabled = $true
         } else {
@@ -1802,7 +1802,7 @@ function Show-Panel {
             Step-Progress $pr 2 'До 2 хвилин.'
             $s = Read-Settings
             $s['DILOVOD_VERSION'] = $previous; $s.Remove('PREVIOUS_VERSION'); Write-Settings $s
-            $err = Start-Procheck
+            $err = Start-Dilovod
         }
         Close-Progress $pr (-not $err)
         if ($err) { Show-Error $err 'Відкат не вдався'; $rollbackButton.Enabled = $true }
@@ -1885,7 +1885,7 @@ function Show-Panel {
         } else {
             $pr = New-Progress 'Запуск dilovod' @('Запускаємо і чекаємо, поки все відповість')
             Step-Progress $pr 0 'До 2 хвилин.'
-            $err = Start-Procheck
+            $err = Start-Dilovod
             Close-Progress $pr (-not $err)
             if ($err) { Show-StartError $err 'Не вдалося запустити' }
         }
@@ -1914,7 +1914,7 @@ function Show-Panel {
             if ($s['DILOVOD_VERSION'] -and $s['DILOVOD_VERSION'] -ne $package) { $s['PREVIOUS_VERSION'] = $s['DILOVOD_VERSION'] }
             $s['DILOVOD_VERSION'] = $package; Write-Settings $s
             Step-Progress $pr 3 'Нова версія оновлює базу при першому запуску, до 2 хвилин.'
-            $err = Start-Procheck
+            $err = Start-Dilovod
         }
         Close-Progress $pr (-not $err)
         if ($err) { Show-StartError $err 'Оновлення не вдалося'; $updateButton.Enabled = $true }
@@ -1939,7 +1939,7 @@ function Show-Panel {
         [void](Invoke-Docker -Arguments @('rmi', '-f', "dilovod-api:$v", "dilovod-web:$v"))
         Step-Progress $pr 2
         $err = Import-Images $pr.Detail
-        if (-not $err) { Step-Progress $pr 3 'До 2 хвилин.'; $err = Start-Procheck }
+        if (-not $err) { Step-Progress $pr 3 'До 2 хвилин.'; $err = Start-Dilovod }
         Close-Progress $pr (-not $err)
         if ($err) { Show-Message ("Не вдалося:`n`n" + $err) 'Warning' } else { Show-Message 'Образи завантажено заново, dilovod працює.' }
         $reloadButton.Enabled = $true; & $refresh

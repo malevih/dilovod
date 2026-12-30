@@ -91,6 +91,12 @@ class Document:
     done_at: datetime | None = None
     kind: DocKind = DocKind.INCOMING
     resolution_id: int | None = None
+    urgent: bool = False  # «Терміново»: the суперначальник's mark (stages4-7.md, rules 1–3)
+
+    @property
+    def due(self) -> date:
+        """The deadline that counts: the відділ's, if the начальник set one."""
+        return self.dept_deadline or self.super_deadline
 
     @property
     def state(self) -> State:
@@ -129,6 +135,7 @@ def register(
     resolution_id: int | None,
     super_deadline: date,
     addressees: tuple[Person, ...],
+    urgent: bool = False,
 ) -> Document:
     """A new incoming document: only what the суперначальник writes. The розпис: начальники, or
     exactly one співробітник, who is then the executor at once."""
@@ -162,7 +169,17 @@ def register(
         chiefs=chiefs,
         executor=executor,
         resolution_id=resolution_id,
+        urgent=urgent,
     )
+
+
+def mark_urgent(document: Document, actor: Actor, urgent: bool) -> Document:
+    """Only the суперначальник, only an incoming one; a closed one keeps its mark."""
+    if actor.role not in _OVERSEERS:
+        raise ForbiddenError("«Терміново» позначає суперначальник.")
+    if document.kind is DocKind.PREPARED:
+        raise InputError("Підготовлений не позначають «Терміново».")
+    return replace(document, urgent=urgent)
 
 
 def prepared_number(value: str) -> str:

@@ -10,10 +10,11 @@ from datetime import UTC, date, datetime
 from sqlalchemy.orm import Session, sessionmaker
 
 from dilovod.domain import documents as rules
-from dilovod.domain.audit import Actor, AuditAction
+from dilovod.domain.audit import Actor, AuditAction, Role
 from dilovod.domain.dictionaries import Kind
 from dilovod.domain.documents import DocKind, Document, Fields, Person
-from dilovod.domain.errors import InputError
+from dilovod.domain.errors import ForbiddenError, InputError
+from dilovod.domain.stats import Report, report
 from dilovod.infrastructure.db.accounts import Accounts
 from dilovod.infrastructure.db.dictionaries import Dictionaries
 from dilovod.infrastructure.db.documents import Documents, snapshot
@@ -53,6 +54,22 @@ class DocumentFlow:
         with transaction(self.sessions) as session:
             return Documents(session).visible(actor, mine=mine, query=query)
 
+    def due(self, actor: Actor, start: date, end: date) -> list[Document]:
+        with transaction(self.sessions) as session:
+            return Documents(session).due(actor, start, end)
+
+    def report(
+        self, actor: Actor, start: date, end: date
+    ) -> tuple[Report, list[Document], dict[int, str]]:
+        """«Статистика» (stages4-7.md, rules 9–11): the суперначальник's and a начальник's. Also
+        the documents counted, and every result's name (a switched-off one still counts)."""
+        if actor.role not in (Role.SUPERCHIEF, Role.CHIEF):
+            raise ForbiddenError("Статистику бачать начальники.")
+        with transaction(self.sessions) as session:
+            found = Documents(session).dated(actor, start, end)
+            items = Dictionaries(session).items(Kind.RESULT, with_inactive=True)
+        return report(found, date.today()), found, {i.id: i.name for i in items}
+
     def people(self) -> list[Person]:
         with transaction(self.sessions) as session:
             return Documents(session).people()
@@ -65,6 +82,7 @@ class DocumentFlow:
         resolution_id: int | None,
         super_deadline: date,
         addressee_ids: list[int],
+        urgent: bool = False,
     ) -> Document:
         with transaction(self.sessions) as session:
             documents = Documents(session)
@@ -74,10 +92,14 @@ class DocumentFlow:
             if resolution_id is not None:
                 _check_item(session, Kind.RESOLUTION, resolution_id, "резолюцію")
             document = documents.add(
-                rules.register(actor, number, doc_date, resolution_id, super_deadline, people)
+                rules.register(
+                    actor, number, doc_date, resolution_id, super_deadline, people, urgent
+                )
             )
             names = ", ".join(p.name for p in people)
             details = f"№ {document.number}: {names}, строк {super_deadline:%d.%m.%Y}"
+            if urgent:
+                details += ", терміново"
             Accounts(session).record(
                 actor.event(
                     AuditAction.DOCUMENT_REGISTERED,
@@ -160,6 +182,15 @@ class DocumentFlow:
             return after
 
         return self._act(document_id, actor, AuditAction.DOCUMENT_FILLED, rule, _said_filled)
+
+    def mark_urgent(self, document_id: int, actor: Actor, urgent: bool) -> Document:
+        return self._act(
+            document_id,
+            actor,
+            AuditAction.DOCUMENT_URGENT,
+            lambda _, before: rules.mark_urgent(before, actor, urgent),
+            lambda _, after: "терміново" if after.urgent else "не терміново",
+        )
 
     def complete(self, document_id: int, actor: Actor) -> Document:
         return self._act(

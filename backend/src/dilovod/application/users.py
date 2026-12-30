@@ -112,6 +112,31 @@ class Users:
             )
             return directory.get(user_id)
 
+    def set_reconcile(
+        self, user_id: int, everything: bool, chief_id: int | None, actor: Actor
+    ) -> UserRecord:
+        """Who may do «Звірка» and of what (stages4-7.md, rule 13)."""
+        with transaction(self.sessions) as session:
+            directory = UserDirectory(session)
+            user = directory.get(user_id)
+            if everything and chief_id is not None:
+                raise InputError("Звірка: усе або відділ одного начальника.")
+            chief = directory.get(chief_id) if chief_id is not None else None
+            if chief is not None and chief.role is not Role.CHIEF:
+                raise InputError("Оберіть начальника зі списку.")
+            if user.role is Role.ADMIN and (everything or chief):
+                raise InputError("Адміністратор не робить звірку.")
+            if (user.reconcile_all, user.reconcile_chief_id) == (everything, chief_id):
+                return user
+            said = "усе" if everything else f"відділ {chief.name}" if chief else "—"
+            directory.set_reconcile(user_id, everything, chief_id)
+            Accounts(session).record(
+                actor.event(
+                    AuditAction.USER_CHANGED, f"user:{user_id}", f"{user.login}: звірка {said}"
+                )
+            )
+            return directory.get(user_id)
+
     def set_password(self, user_id: int, password: str, actor: Actor) -> None:
         """New password; the user is logged out everywhere."""
         password_hash = Auth.hash_password(password)

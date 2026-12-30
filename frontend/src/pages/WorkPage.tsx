@@ -10,7 +10,8 @@ import { DateField, Field, NumberField, TextField } from "../components/form";
 import { useAction, useAutosave, useForm } from "../components/hooks";
 import { useUndo } from "../components/Undo";
 import { PeoplePicker } from "../components/PeoplePicker";
-import { ClearButton, Loading, Modal, Seg } from "../components/ui";
+import { ClearButton, Loading, Modal, Seg, Urgent } from "../components/ui";
+import { CalendarView } from "./CalendarView";
 import { daysLeft, dmy, docNo, MAIN_LABEL, message, todayIso } from "../lib";
 
 const SOON_DAYS = 5; // «Залишилось N дн.» from here on
@@ -39,7 +40,14 @@ function doneNote(d: Doc): string | null {
 
 const State = ({ t }: { t: Tone }) => <span className={`state ${t.cls}`}>{t.label}</span>;
 const Sub = ({ children }: { children: ReactNode }) => <div className="muted" style={{ fontSize: 13 }}>{children}</div>;
-const No = ({ d }: { d: Doc }) => <span className="docno">{docNo(d.number)}</span>;
+const No = ({ d }: { d: Doc }) => (
+  <span className="docno">
+    {docNo(d.number)}
+    {d.urgent && <Urgent />}
+  </span>
+);
+/** An open urgent one goes before everything (rule 2). */
+const order = (d: Doc) => (d.urgent && d.state !== "closed" ? -1 : tone(d).order);
 const Cut = ({ text, empty = "—" }: { text: string; empty?: string }) =>
   text ? (
     <span className="cut" title={text}>
@@ -82,7 +90,7 @@ const nameOf = (items: DictionaryItem[], id: number | null) => (id ? items.find(
 const docText = (d: Doc) => `${d.number} ${d.summary} ${d.executor?.name ?? ""} ${d.chief?.name ?? ""}`;
 
 /** «main» is the role's own first page (stage2-roles.md, rule 1): Реєстрація, Розписати or Мої документи. */
-export type View = "main" | "docs" | "cases";
+export type View = "main" | "docs" | "cases" | "calendar";
 
 
 export default function WorkPage({ user, view }: { user: User; view: View }) {
@@ -94,6 +102,7 @@ export default function WorkPage({ user, view }: { user: User; view: View }) {
   const [adding, setAdding] = useState(false);
   const [who, setWho] = useState<Person | null>(null);
   const [fresh, setFresh] = useState<number | null>(null); // the row just registered flows in
+  const [stamp, setStamp] = useState(0); // a change in a card: the calendar asks again
   const navigate = useNavigate();
   const showPerson = (p: Person) => {
     setWho(p);
@@ -104,6 +113,7 @@ export default function WorkPage({ user, view }: { user: User; view: View }) {
     try {
       const [items, people, docs, my] = await Promise.all([api.dictionaries(), api.people(), api.documents(false, q), api.documents(true)]);
       setLists({ items, people, docs });
+      setStamp((n) => n + 1);
       setMine(my);
       setFailed("");
     } catch (e) {
@@ -116,7 +126,7 @@ export default function WorkPage({ user, view }: { user: User; view: View }) {
   }, [reload]);
 
   const main = user.role === "admin" ? "docs" : view === "main" ? user.role : view;
-  const title = view === "main" ? MAIN_LABEL[user.role] : view === "docs" ? "Документи" : "Справи";
+  const title = view === "main" ? MAIN_LABEL[user.role] : { docs: "Документи", cases: "Справи", calendar: "Календар" }[view];
   useEffect(() => {
     document.title = `${title} — Діловод`;
   }, [title]);
@@ -135,7 +145,7 @@ export default function WorkPage({ user, view }: { user: User; view: View }) {
           </h1>
         </div>
         <span className="spacer" />
-        {preparing && main !== "cases" && (
+        {preparing && main !== "cases" && main !== "calendar" && (
           <button className="btn1" onClick={() => setAdding(true)}>
             + Підготовлений
           </button>
@@ -161,6 +171,7 @@ export default function WorkPage({ user, view }: { user: User; view: View }) {
             {main === "user" && <DocsTable rows={mine} title="Де я виконавець або автор" onOpen={setOpen} />}
             {main === "docs" && <DocsTable rows={lists.docs} q={q} setQ={setQ} who={who} setWho={setWho} onOpen={setOpen} />}
             {main === "cases" && <Cases user={user} people={lists.people} onChanged={reload} />}
+            {main === "calendar" && <CalendarView user={user} people={lists.people} onOpen={setOpen} stamp={stamp} />}
           </>
         )}
       </div>
@@ -195,7 +206,7 @@ export default function WorkPage({ user, view }: { user: User; view: View }) {
 
 /** Суперначальник: one row over the journal; Enter registers (stage2-roles.md, rules 2–3). */
 function Register({ lists, onRegistered }: { lists: Lists; onRegistered: (d: Doc | null) => Promise<void> }) {
-  const form = useForm({ number: "", date: todayIso(), resolution: null as number | null, to: [] as PersonPick[], deadline: "" });
+  const form = useForm({ number: "", date: todayIso(), resolution: null as number | null, to: [] as PersonPick[], deadline: "", urgent: false });
   const v = form.values;
   const { busy, error, run } = useAction();
   const { offer } = useUndo();
@@ -204,9 +215,9 @@ function Register({ lists, onRegistered }: { lists: Lists; onRegistered: (d: Doc
     e.preventDefault();
     if (!ready) return;
     run(async () => {
-      const doc = await api.register({ number: v.number, doc_date: v.date, resolution_id: v.resolution, super_deadline: v.deadline, addressee_ids: v.to.map((p) => p.id) });
+      const doc = await api.register({ number: v.number, doc_date: v.date, resolution_id: v.resolution, super_deadline: v.deadline, addressee_ids: v.to.map((p) => p.id), urgent: v.urgent });
       // the date and the резолюція stay from the last one: a pile of papers is mostly alike
-      form.reset({ ...v, number: "", to: [], deadline: "" });
+      form.reset({ ...v, number: "", to: [], deadline: "", urgent: false });
       document.getElementById("r-no")?.focus();
       offer({ text: `Зареєстровано ${docNo(doc.number)}`, doc: doc.id, action: "document_registered", after: () => onRegistered(null) });
       await onRegistered(doc);
@@ -226,6 +237,10 @@ function Register({ lists, onRegistered }: { lists: Lists; onRegistered: (d: Doc
           <PeoplePicker id="r-to" label="Розпис" people={lists.people.filter((p) => p.role !== "superchief")} chosen={v.to} onChange={(x) => form.set("to", x)} />
         </Field>
         <DateField label="Строк" value={v.deadline} onChange={(x) => form.set("deadline", x)} min={v.date || undefined} />
+        <label className="check urgent-check">
+          <input type="checkbox" checked={v.urgent} onChange={(e) => form.set("urgent", e.target.checked)} />
+          Терміново
+        </label>
         <button className="btn1" disabled={busy || !ready} aria-busy={busy}>
           Зареєструвати ↵
         </button>
@@ -255,6 +270,7 @@ function Assign({ user, lists, onChanged, onOpen, onPerson }: { user: User; list
                 <button type="button" className="who-link docno" onClick={() => onOpen(d)}>
                   Вхідний {docNo(d.number)} від {dmy(d.doc_date)}
                 </button>
+                {d.urgent && <Urgent />}
                 <span className="muted">
                   {nameOf(lists.items, d.resolution_id) ?? "без резолюції"} · строк {dmy(d.super_deadline)}
                 </span>
@@ -357,7 +373,7 @@ function DocsTable({
   ];
   const tail: Column<Doc>[] = [
     { key: "case", label: "Справа", render: (d) => <FilingCell d={d} />, sort: (d) => d.filing?.case_number ?? "" },
-    { key: "state", label: "Стан", render: (d) => <State t={tone(d)} />, sort: (d) => tone(d).order },
+    { key: "state", label: "Стан", render: (d) => <State t={tone(d)} />, sort: order },
   ];
   const columns: Column<Doc>[] =
     kind === "incoming"
@@ -561,6 +577,12 @@ function DocDialog({ doc, user, lists, mine, onClose, onChanged }: { doc: Doc; u
         {doc.chief && doc.kind === "incoming" && <span className="muted">· перевіряє {doc.chief.name}</span>}
         {doc.dept_deadline && <span className="muted">· строк відділу {dmy(doc.dept_deadline)}</span>}
         {doneNote(doc) && <span className="muted">· {doneNote(doc)}</span>}
+        {doc.urgent && <Urgent />}
+        {OVERSEER(user) && doc.kind === "incoming" && (
+          <button type="button" className="btn2 small" style={{ marginLeft: "auto" }} disabled={busy} onClick={() => act(() => api.markUrgent(doc.id, !doc.urgent))}>
+            {doc.urgent ? "Зняти «Терміново»" : "Терміново"}
+          </button>
+        )}
       </div>
       {doc.note && doc.state !== "closed" && (
         <p className="note" style={{ margin: 0 }}>

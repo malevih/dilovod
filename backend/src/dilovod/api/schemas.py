@@ -22,6 +22,7 @@ class UserOut(BaseModel):
     role: str  # admin | superchief | chief | user
     role_label: str
     rank: str | None = None
+    reconcile: bool = False  # the «Звірка» tab
 
     @classmethod
     def of(cls, user: User) -> UserOut:
@@ -32,6 +33,7 @@ class UserOut(BaseModel):
             rank=user.rank,
             role=user.role.value,
             role_label=user.role.label,
+            reconcile=user.reconcile,
         )
 
 
@@ -67,6 +69,8 @@ ACTION_LABELS = {
     AuditAction.DOCUMENT_FILED: "Долучив документ до справи",
     AuditAction.FILING_CHANGED: "Дописав том і аркуші",
     AuditAction.DOCUMENT_UNDONE: "Скасував дію",
+    AuditAction.DOCUMENT_URGENT: "«Терміново»",
+    AuditAction.RECONCILE_MARKED: "Звірка",
     AuditAction.ERRORS_SEEN: "Переглянув помилки програми",
     AuditAction.FAILED_LOGINS_SEEN: "Переглянув невдалі входи",
 }

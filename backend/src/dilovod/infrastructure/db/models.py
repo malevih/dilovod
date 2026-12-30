@@ -21,6 +21,7 @@ from sqlalchemy import (
     MetaData,
     String,
     Text,
+    false,
     func,
     true,
 )
@@ -77,6 +78,9 @@ class UserRow(Base):
     blocked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # None: active
     # his начальник: whose підлеглий he is (prepared-and-cases, rule 1)
     chief_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    # «Звірка» (stages4-7.md, rule 13): everything, or the відділ of one начальник, or nothing
+    reconcile_all: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    reconcile_chief_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
 
 
 class SessionRow(Base):
@@ -237,6 +241,7 @@ class DocumentRow(Base):
     resolution_id: Mapped[int | None] = mapped_column(ForeignKey("dictionary_items.id"))
     result_id: Mapped[int | None] = mapped_column(ForeignKey("dictionary_items.id"))
     prepared_id: Mapped[int | None] = mapped_column(ForeignKey("documents.id"))
+    urgent: Mapped[bool] = mapped_column(Boolean, server_default=false())  # «Терміново»
 
     chief: Mapped[UserRow | None] = relationship(foreign_keys=chief_id)
     executor: Mapped[UserRow | None] = relationship(foreign_keys=executor_id)
@@ -306,3 +311,20 @@ class FilingRow(Base):
     )
 
     case: Mapped[CaseRow] = relationship()
+
+
+class ReconcileMarkRow(Base):
+    """The last «є» / «не знайдено» for a document (stages4-7.md, rule 15); earlier ones are in
+    the audit log."""
+
+    __tablename__ = "reconcile_marks"
+
+    document_id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True
+    )
+    found: Mapped[bool] = mapped_column(Boolean)
+    comment: Mapped[str] = mapped_column(Text, server_default="")
+    by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    at: Mapped[datetime] = _now()
+
+    by: Mapped[UserRow] = relationship()

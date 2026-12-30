@@ -60,6 +60,7 @@ class RegisterIn(BaseModel):
     resolution_id: Id | None = None
     super_deadline: date
     addressee_ids: list[Id] = Field(max_length=50)
+    urgent: bool = False  # «Терміново» (stages4-7.md, rule 1)
 
 
 @router.post("/api/documents", status_code=201)
@@ -72,6 +73,7 @@ def register(body: RegisterIn, actor: CurrentActor, request: Request) -> Documen
             body.resolution_id,
             body.super_deadline,
             body.addressee_ids,
+            body.urgent,
         )
     )
 
