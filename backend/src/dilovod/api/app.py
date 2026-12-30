@@ -42,6 +42,7 @@ from dilovod.application.error_journal import ErrorJournal
 from dilovod.application.profile import Profile
 from dilovod.application.proposals import ProposalBox
 from dilovod.application.sessions import Sessions
+from dilovod.application.undo import Undo
 from dilovod.application.users import Users
 from dilovod.domain.errors import ConflictError, ForbiddenError, InputError
 from dilovod.domain.sessions import LONGEST
@@ -79,6 +80,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.dictionaries = DictionaryBook(sessions)
     app.state.documents = DocumentFlow(sessions)
     app.state.cases = CaseBook(sessions)
+    app.state.undo = Undo(sessions)
     app.state.settings = settings
     observability.install(app)
     logging.getLogger("dilovod").info(f"dilovod {VERSION} started")

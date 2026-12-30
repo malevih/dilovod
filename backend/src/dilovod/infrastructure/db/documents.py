@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from sqlalchemy import exists, or_, select
+from datetime import date, datetime
+
+from sqlalchemy import delete, exists, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -108,6 +110,22 @@ class Documents:
         )
         return {i: n for i, n in rows}
 
+    def restore(self, document_id: int, snapshot: dict[str, object]) -> None:
+        """Puts back what ``snapshot`` kept: the columns ``save`` writes (stage2-roles.md, 10)."""
+        row = self.session.get_one(DocumentRow, document_id)
+        for column, value in snapshot.items():
+            if column in ("doc_date", "dept_deadline") and value is not None:
+                value = date.fromisoformat(str(value))
+            elif column == "done_at" and value is not None:
+                value = datetime.fromisoformat(str(value))
+            setattr(row, column, value)
+        self.session.flush()
+
+    def delete(self, document_id: int) -> None:
+        """Only «Скасувати» right after the registration: nothing refers to it yet (rule 13)."""
+        # in SQL: the database's ON DELETE CASCADE takes the розпис along
+        self.session.execute(delete(DocumentRow).where(DocumentRow.id == document_id))
+
     @staticmethod
     def _write(row: DocumentRow, document: Document) -> None:
         row.chief_id = document.chief.id if document.chief else None
@@ -122,6 +140,25 @@ class Documents:
         row.prepared_id = document.fields.prepared_id
         row.note = document.note
         row.done_at = document.done_at
+
+
+def snapshot(document: Document) -> dict[str, object]:
+    """What ``save`` writes, as JSON values: the «before» that «Скасувати» puts back."""
+    return {
+        "doc_date": document.doc_date.isoformat(),
+        "chief_id": document.chief.id if document.chief else None,
+        "executor_id": document.executor.id if document.executor else None,
+        "dept_deadline": document.dept_deadline.isoformat() if document.dept_deadline else None,
+        "review": document.review.value,
+        "classification_id": document.fields.classification_id,
+        "summary": document.fields.summary,
+        "copy_number": document.fields.copy_number,
+        "sheets": document.fields.sheets,
+        "result_id": document.fields.result_id,
+        "prepared_id": document.fields.prepared_id,
+        "note": document.note,
+        "done_at": document.done_at.isoformat() if document.done_at else None,
+    }
 
 
 def _document(row: DocumentRow) -> Document:

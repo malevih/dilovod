@@ -19,6 +19,16 @@ from dilovod.infrastructure.db.notifications import publish
 
 
 @dataclass(frozen=True, slots=True)
+class LastChange:
+    """The newest journal entry about an object (stage2-roles.md, rule 11)."""
+
+    user_id: int | None
+    action: AuditAction
+    before: str
+    seconds_ago: float
+
+
+@dataclass(frozen=True, slots=True)
 class User:
     id: int
     login: str
@@ -261,9 +271,25 @@ class Accounts:
                 action=event.action,
                 object=event.object[:64],
                 details=event.details,
+                before=event.before,
             )
         )
         publish(self.session, event)  # live updates and notifications (ADR-0032)
+
+    def last_change(self, object: str) -> LastChange | None:
+        """The newest journal entry about ``object``, with its age by the database clock."""
+        row = self.session.execute(
+            select(
+                AuditRow.user_id,
+                AuditRow.action,
+                AuditRow.before,
+                func.extract("epoch", func.now() - AuditRow.at),
+            )
+            .where(AuditRow.object == object)
+            .order_by(AuditRow.id.desc())
+            .limit(1)
+        ).first()
+        return LastChange(row[0], row[1], row[2], float(row[3])) if row else None
 
     def failed_logins_since(self, login: str, since: datetime) -> int:
         """Failed attempts not older than ``since`` and after the last fresh start:

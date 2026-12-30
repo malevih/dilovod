@@ -66,6 +66,7 @@ ACTION_LABELS = {
     AuditAction.CASE_CHANGED: "Змінив відповідального за справу",
     AuditAction.DOCUMENT_FILED: "Долучив документ до справи",
     AuditAction.FILING_CHANGED: "Дописав том і аркуші",
+    AuditAction.DOCUMENT_UNDONE: "Скасував дію",
     AuditAction.ERRORS_SEEN: "Переглянув помилки програми",
     AuditAction.FAILED_LOGINS_SEEN: "Переглянув невдалі входи",
 }

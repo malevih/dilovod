@@ -3,6 +3,7 @@ is one transaction: lock the row, apply the rule, save, write to the audit log."
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from datetime import UTC, date, datetime
 
@@ -15,7 +16,7 @@ from dilovod.domain.documents import DocKind, Document, Fields, Person
 from dilovod.domain.errors import InputError
 from dilovod.infrastructure.db.accounts import Accounts
 from dilovod.infrastructure.db.dictionaries import Dictionaries
-from dilovod.infrastructure.db.documents import Documents
+from dilovod.infrastructure.db.documents import Documents, snapshot
 from dilovod.infrastructure.db.session import NotFoundError, transaction
 
 FIELDS = {
@@ -25,6 +26,18 @@ FIELDS = {
     "sheets": "аркуші",
     "result_id": "результат",
     "prepared_id": "підготовлений",
+}
+
+
+# what «Скасувати» can undo (stage2-roles.md, rule 9); the filing actions keep their own «before»
+UNDOABLE = {
+    AuditAction.DOCUMENT_REGISTERED,
+    AuditAction.DOCUMENT_ASSIGNED,
+    AuditAction.DOCUMENT_COMPLETED,
+    AuditAction.DOCUMENT_APPROVED,
+    AuditAction.DOCUMENT_RETURNED,
+    AuditAction.DOCUMENT_FILED,
+    AuditAction.FILING_CHANGED,
 }
 
 
@@ -66,7 +79,12 @@ class DocumentFlow:
             names = ", ".join(p.name for p in people)
             details = f"№ {document.number}: {names}, строк {super_deadline:%d.%m.%Y}"
             Accounts(session).record(
-                actor.event(AuditAction.DOCUMENT_REGISTERED, f"document:{document.id}", details)
+                actor.event(
+                    AuditAction.DOCUMENT_REGISTERED,
+                    f"document:{document.id}",
+                    details,
+                    json.dumps({"doc": None}),  # undone: the document goes (rule 13)
+                )
             )
             return document
 
@@ -196,7 +214,8 @@ class DocumentFlow:
             details = f"№ {after.number}"
             if words := said(before, after):
                 details += f": {words}"
-            Accounts(session).record(actor.event(action, f"document:{document_id}", details))
+            kept = json.dumps({"doc": snapshot(before)}) if action in UNDOABLE else ""
+            Accounts(session).record(actor.event(action, f"document:{document_id}", details, kept))
         return after
 
 
