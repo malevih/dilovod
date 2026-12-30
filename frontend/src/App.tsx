@@ -11,8 +11,9 @@ import { ProposalDialog } from "./components/ProposalDialog";
 import { ProfileDialog } from "./components/UserDialogs";
 import { Toast } from "./components/ui";
 import AuditPage from "./pages/AuditPage";
+import DictionariesPage from "./pages/DictionariesPage";
 import ErrorsPage from "./pages/ErrorsPage";
-import HomePage from "./pages/HomePage";
+import WorkPage from "./pages/WorkPage";
 import HelpPage from "./pages/HelpPage";
 import LoginPage from "./pages/LoginPage";
 import ProposalsPage from "./pages/ProposalsPage";
@@ -82,11 +83,13 @@ export default function App() {
         <FocusOnRoute />
         <ErrorBoundary resetKey={location.pathname}>
         <Routes>
-          <Route path="/" element={<HomePage user={user} />} />
+          <Route path="/" element={<WorkPage user={user} />} />
+          <Route path="/maket" element={<Navigate to="/" replace />} />
           <Route path="/seansy" element={<SessionsPage me={user} />} />
           {/* 1.7.0: «Адміністрування» — the admin's pages as tabs; the old addresses lead there */}
           <Route path="/admin" element={<Navigate to="/admin/korystuvachi" replace />} />
           <Route path="/admin/korystuvachi" element={user.role === "admin" ? <UsersPage me={user} /> : <Navigate to="/" replace />} />
+          <Route path="/admin/dovidnyky" element={user.role === "admin" ? <DictionariesPage /> : <Navigate to="/" replace />} />
           <Route path="/admin/audit" element={user.role === "admin" ? <AuditPage /> : <Navigate to="/" replace />} />
           <Route path="/admin/pomylky" element={user.role === "admin" ? <ErrorsPage /> : <Navigate to="/" replace />} />
           <Route path="/admin/propozytsii" element={user.role === "admin" ? <ProposalsPage /> : <Navigate to="/" replace />} />
@@ -167,7 +170,7 @@ function Sidebar({ user, onLogout, onProfile }: { user: User; onLogout: () => vo
   return (
     <aside className={folded ? "side mini" : "side"}>
       <div className="side-head">
-        <NavLink to="/" className="brand" aria-label="dilovod, головна">
+        <NavLink to="/" className="brand" aria-label="dilovod, огляд">
           <span className="brand-mark">
             <Icon name="check" size={18} width={2.2} />
           </span>
@@ -181,9 +184,9 @@ function Sidebar({ user, onLogout, onProfile }: { user: User; onLogout: () => vo
         </button>
       </div>
       <nav className="nav" aria-label="Розділи">
-        <NavLink to="/" end title="Головна">
+        <NavLink to="/" end title="Документи">
           <Icon name="overview" />
-          <span className="lbl">Головна</span>
+          <span className="lbl">Документи</span>
         </NavLink>
         {user.role === "admin" && (
           <NavLink to="/admin" title="Адміністрування" className={({ isActive }) => (isActive || pathname.startsWith("/admin/") ? "active" : "")}>

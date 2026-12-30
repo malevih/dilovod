@@ -29,7 +29,9 @@ def test_payload_is_small_and_has_no_details() -> None:
 
 
 def test_admin_only_events_never_reach_others() -> None:
-    for action in (AuditAction.USER_BLOCKED, ERROR_LOGGED):
+    documents = [a for a in AuditAction if a.startswith("document_")]
+    assert documents  # who may know a document exists is not for this feed to tell
+    for action in (AuditAction.USER_BLOCKED, ERROR_LOGGED, *documents):
         assert action in ADMIN_ONLY
         event = {"action": str(action), "object": "", "actor_id": 1}
         assert for_viewer(event, ANNA) is None

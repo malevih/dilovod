@@ -29,6 +29,8 @@ QUIET = frozenset(
     }
 )
 # User accounts, failed logins, the error journal, «Пропозиції»: only the admin has screens.
+# Documents: who may know one exists is decided per document (domain/documents.py). Until their
+# screens come with a check here, nobody else hears about them.
 ADMIN_ONLY = frozenset(
     {
         AuditAction.LOGIN_FAILED,
@@ -42,6 +44,20 @@ ADMIN_ONLY = frozenset(
         AuditAction.PROPOSAL_SENT,  # «Пропозиції» (1.7.0): the admin's tab and its number
         AuditAction.PROPOSAL_CHANGED,
         AuditAction.PROFILE_CHANGED,  # 1.8: a name in «Користувачі»
+        AuditAction.DOCUMENT_ASSIGNED,
+        AuditAction.DOCUMENT_REASSIGNED,
+        AuditAction.DOCUMENT_FILLED,
+        AuditAction.DOCUMENT_COMPLETED,
+        AuditAction.DOCUMENT_APPROVED,
+        AuditAction.DOCUMENT_RETURNED,
+        AuditAction.DOCUMENT_REOPENED,
+        AuditAction.DOCUMENT_REGISTERED,
+        AuditAction.PREPARED_CREATED,
+        AuditAction.PREPARED_CHANGED,
+        AuditAction.CASE_CREATED,
+        AuditAction.CASE_CHANGED,
+        AuditAction.DOCUMENT_FILED,
+        AuditAction.FILING_CHANGED,
         ERROR_LOGGED,
     }
 )

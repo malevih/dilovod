@@ -6,6 +6,7 @@ import { useAttention } from "../menuNumbers";
 
 export const ADMIN_TABS = [
   { to: "/admin/korystuvachi", label: "Користувачі" },
+  { to: "/admin/dovidnyky", label: "Довідники" },
   { to: "/admin/audit", label: "Журнал аудиту" },
   { to: "/admin/pomylky", label: "Помилки" },
   { to: "/admin/propozytsii", label: "Пропозиції" },

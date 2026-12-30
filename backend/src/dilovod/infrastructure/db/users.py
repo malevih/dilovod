@@ -25,6 +25,7 @@ class UserRecord:
     last_name: str = ""
     first_name: str = ""
     rank: str | None = None  # 1.8
+    chief_id: int | None = None  # his начальник (prepared-and-cases, rule 1)
 
     @property
     def name(self) -> str:
@@ -72,6 +73,12 @@ class UserDirectory:
             raise NotFoundError(f"user {user_id}")
         row.last_name, row.first_name, row.role, row.rank = last_name, first_name, role, rank
 
+    def set_chief(self, user_id: int, chief_id: int | None) -> None:
+        row = self.session.get(UserRow, user_id)
+        if row is None:
+            raise NotFoundError(f"user {user_id}")
+        row.chief_id = chief_id
+
     def set_blocked(self, user_id: int, at: datetime | None) -> None:
         row = self.session.get(UserRow, user_id)
         if row is None:
@@ -90,4 +97,5 @@ def _record(row: UserRow, last_login: datetime | None) -> UserRecord:
         row.last_name,
         row.first_name,
         row.rank,
+        row.chief_id,
     )

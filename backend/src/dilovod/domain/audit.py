@@ -38,6 +38,22 @@ class AuditAction(StrEnum):
     PROPOSAL_SENT = "proposal_sent"  # «Пропозиції» (1.7.0)
     PROPOSAL_CHANGED = "proposal_changed"  # an admin set its стан
     PROFILE_CHANGED = "profile_changed"  # a person changed his own name or rank («Мій профіль»)
+    DICTIONARY_ADDED = "dictionary_added"  # a value added to a довідник
+    DICTIONARY_CHANGED = "dictionary_changed"  # renamed, switched off or on
+    DOCUMENT_ASSIGNED = "document_assigned"  # the first виконавець
+    DOCUMENT_REASSIGNED = "document_reassigned"  # another виконавець, or handed to a начальник
+    DOCUMENT_FILLED = "document_filled"
+    DOCUMENT_COMPLETED = "document_completed"  # «Виконано»
+    DOCUMENT_APPROVED = "document_approved"  # reviewed and closed
+    DOCUMENT_RETURNED = "document_returned"
+    DOCUMENT_REOPENED = "document_reopened"
+    DOCUMENT_REGISTERED = "document_registered"  # a new вхідний
+    PREPARED_CREATED = "prepared_created"
+    PREPARED_CHANGED = "prepared_changed"
+    CASE_CREATED = "case_created"
+    CASE_CHANGED = "case_changed"  # another відповідальний
+    DOCUMENT_FILED = "document_filed"  # put in a справа
+    FILING_CHANGED = "filing_changed"  # том, аркуші, місцезнаходження
 
 
 @dataclass(frozen=True, slots=True)

@@ -87,6 +87,31 @@ class Users:
             )
             return directory.get(user_id)
 
+    def set_chief(self, user_id: int, chief_id: int | None, actor: Actor) -> UserRecord:
+        """Whose підлеглий he is: a начальник sees the справи of his people."""
+        with transaction(self.sessions) as session:
+            directory = UserDirectory(session)
+            user = directory.get(user_id)
+            chief = directory.get(chief_id) if chief_id is not None else None
+            if chief is not None and chief.role is not Role.CHIEF:
+                raise InputError("Начальником може бути лише людина з роллю «начальник».")
+            if chief is not None and chief.id == user.id:
+                raise InputError("Людина не може бути начальником сама собі.")
+            if user.role in (Role.ADMIN, Role.SUPERCHIEF) and chief is not None:
+                raise InputError(f"У {user.role.label}а немає начальника.")
+            if user.chief_id == chief_id:
+                return user
+            before = directory.get(user.chief_id).name if user.chief_id else "—"
+            directory.set_chief(user_id, chief_id)
+            Accounts(session).record(
+                actor.event(
+                    AuditAction.USER_CHANGED,
+                    f"user:{user_id}",
+                    f"{user.login}: начальник {before} → {chief.name if chief else '—'}",
+                )
+            )
+            return directory.get(user_id)
+
     def set_password(self, user_id: int, password: str, actor: Actor) -> None:
         """New password; the user is logged out everywhere."""
         password_hash = Auth.hash_password(password)

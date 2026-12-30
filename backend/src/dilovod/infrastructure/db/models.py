@@ -6,11 +6,14 @@ migration but no PostgreSQL enum type to alter.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
+    CheckConstraint,
+    Date,
     Enum,
     ForeignKey,
     Index,
@@ -19,11 +22,15 @@ from sqlalchemy import (
     String,
     Text,
     func,
+    true,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy.types import DateTime
 
 from dilovod.domain.audit import AuditAction, Role
+from dilovod.domain.cases import Location
+from dilovod.domain.dictionaries import Kind
+from dilovod.domain.documents import DocKind, Review
 from dilovod.domain.error_events import ErrorKind
 from dilovod.domain.proposals import ProposalStatus
 
@@ -68,6 +75,8 @@ class UserRow(Base):
     rank: Mapped[str | None] = mapped_column(String(32))  # 1.8: «капітан»; None: не вказано
     created_at: Mapped[datetime] = _now()
     blocked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # None: active
+    # his начальник: whose підлеглий he is (prepared-and-cases, rule 1)
+    chief_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
 
 
 class SessionRow(Base):
@@ -168,3 +177,130 @@ class MarkRow(Base):
 
     name: Mapped[str] = mapped_column(String(32), primary_key=True)
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class DictionaryItemRow(Base):
+    """One value of a довідник (ADR-0008). Sorted with the ``uk_numeric`` collation (ADR-0004)."""
+
+    __tablename__ = "dictionary_items"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[Kind] = mapped_column(_enum(Kind, "kind", length=16))
+    name: Mapped[str] = mapped_column(String(200, collation="uk_numeric"))
+    active: Mapped[bool] = mapped_column(Boolean, server_default=true())
+    created_at: Mapped[datetime] = _now()
+
+
+# «Рапорт» and «рапорт» are one value of one list
+Index(
+    "uq_dictionary_items_kind_name",
+    DictionaryItemRow.kind,
+    func.lower(DictionaryItemRow.name),
+    unique=True,
+)
+
+
+class DocumentRow(Base):
+    """What is known about an incoming document (never the document itself) and who does what
+    with it. The rules: domain/documents.py; docs/contracts/two-chiefs.md."""
+
+    __tablename__ = "documents"
+    __table_args__ = (
+        CheckConstraint("executor_id IS NOT NULL OR review = 'open'", name="executor_first"),
+        CheckConstraint("executor_id IS NOT NULL OR chief_id IS NULL", name="chief_has_executor"),
+        CheckConstraint("dept_deadline <= super_deadline", name="dept_deadline"),
+        CheckConstraint("sheets > 0", name="sheets"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    number: Mapped[str] = mapped_column(String(64, collation="uk_numeric"))  # ADR-0004
+    doc_date: Mapped[date] = mapped_column(Date)
+    super_deadline: Mapped[date] = mapped_column(Date)
+    chief_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
+    executor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
+    dept_deadline: Mapped[date | None] = mapped_column(Date)
+    review: Mapped[Review] = mapped_column(
+        _enum(Review, "review"), server_default=Review.OPEN.value
+    )
+    classification_id: Mapped[int | None] = mapped_column(ForeignKey("dictionary_items.id"))
+    summary: Mapped[str] = mapped_column(Text, server_default="")
+    copy_number: Mapped[str] = mapped_column(String(32), server_default="")
+    sheets: Mapped[int | None] = mapped_column(Integer)
+    note: Mapped[str] = mapped_column(Text, server_default="")
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _now()
+    kind: Mapped[DocKind] = mapped_column(
+        _enum(DocKind, "doc_kind"), server_default=DocKind.INCOMING.value
+    )
+    resolution_id: Mapped[int | None] = mapped_column(ForeignKey("dictionary_items.id"))
+    result_id: Mapped[int | None] = mapped_column(ForeignKey("dictionary_items.id"))
+    prepared_id: Mapped[int | None] = mapped_column(ForeignKey("documents.id"))
+
+    chief: Mapped[UserRow | None] = relationship(foreign_keys=chief_id)
+    executor: Mapped[UserRow | None] = relationship(foreign_keys=executor_id)
+    addressees: Mapped[list[DocumentAddresseeRow]] = relationship(
+        order_by="DocumentAddresseeRow.user_id"
+    )
+
+
+class DocumentAddresseeRow(Base):
+    """The розпис: whom the суперначальник addressed the document to."""
+
+    __tablename__ = "document_addressees"
+
+    document_id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True, index=True)
+    # as what he was addressed: a співробітник who becomes a начальник later does not start to lead
+    as_chief: Mapped[bool] = mapped_column(Boolean)
+
+    user: Mapped[UserRow] = relationship()
+
+
+# 13/412 once among the prepared ones; incoming numbers repeat (senders differ)
+Index(
+    "uq_documents_prepared_number",
+    func.lower(DocumentRow.number),
+    unique=True,
+    postgresql_where=DocumentRow.kind == DocKind.PREPARED,
+)
+
+
+class CaseRow(Base):
+    """A справа: what documents are filed in."""
+
+    __tablename__ = "cases"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    number: Mapped[str] = mapped_column(String(64, collation="uk_numeric"))
+    title: Mapped[str] = mapped_column(String(300), server_default="")
+    classification_id: Mapped[int | None] = mapped_column(ForeignKey("dictionary_items.id"))
+    responsible_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[datetime] = _now()
+
+    responsible: Mapped[UserRow] = relationship()
+
+
+Index("uq_cases_number", func.lower(CaseRow.number), unique=True)
+
+
+class FilingRow(Base):
+    """A document in a справа; one справа per document."""
+
+    __tablename__ = "filings"
+    __table_args__ = (CheckConstraint("volume > 0", name="volume"),)
+
+    document_id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True
+    )
+    case_id: Mapped[int] = mapped_column(ForeignKey("cases.id"), index=True)
+    added_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    volume: Mapped[int | None] = mapped_column(Integer)
+    sheets: Mapped[str] = mapped_column(String(32), server_default="")
+    location: Mapped[Location] = mapped_column(
+        _enum(Location, "location"), server_default=Location.IN_CASE.value
+    )
+
+    case: Mapped[CaseRow] = relationship()

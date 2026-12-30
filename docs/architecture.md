@@ -27,7 +27,7 @@ flowchart LR
 ```
 backend/src/dilovod/
   domain/          чисті правила, без бази і FastAPI: хто бачить, колір, строк ≤ строку, номер 13/…
-  application/     сценарії «натиснули кнопку»: зареєструвати, розписати, виконати, закрити, долучити
+  application/     сценарії «натиснули кнопку»: зареєструвати, призначити, виконати, закрити, долучити
   infrastructure/  db (SQLAlchemy, репозиторії), live (LISTEN/NOTIFY), export (xlsx)
   api/             FastAPI-маршрути, Pydantic-схеми, сесія з cookie
 ```

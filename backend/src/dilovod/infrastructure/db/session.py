@@ -18,7 +18,8 @@ def database_url() -> str:
 
 
 def make_engine(url: str | None = None) -> Engine:
-    return create_engine(url or database_url(), pool_pre_ping=True)
+    # hide_parameters: what people typed never gets into the log with an SQL error
+    return create_engine(url or database_url(), pool_pre_ping=True, hide_parameters=True)
 
 
 def make_sessions(engine: Engine) -> sessionmaker[Session]:

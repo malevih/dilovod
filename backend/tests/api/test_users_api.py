@@ -16,7 +16,6 @@ from dilovod.application.auth import Auth
 from dilovod.domain.audit import SYSTEM, Role
 from dilovod.domain.errors import InputError
 
-FIXTURES = Path(__file__).parents[1] / "fixtures"
 PASSWORD = "correct horse battery"  # noqa: S105 (test users)
 
 

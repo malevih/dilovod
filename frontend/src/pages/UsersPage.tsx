@@ -127,6 +127,32 @@ export default function UsersPage({ me }: { me: User }) {
                         <span className="pill" style={plain ? { color: "#475467", background: "var(--line-2)" } : { color: "var(--blue-ink)", background: "var(--blue-bg)" }}>
                           {u.role_label.slice(0, 1).toUpperCase() + u.role_label.slice(1)}
                         </span>
+                        {plain && (
+                          <div style={{ marginTop: 6 }}>
+                            <select
+                              className="sel"
+                              aria-label={`Начальник: ${u.name}`}
+                              value={u.chief_id ?? ""}
+                              onChange={async (e) => {
+                                try {
+                                  await api.setUserChief(u.id, e.target.value ? Number(e.target.value) : null);
+                                  done(`${u.name}: начальника змінено`);
+                                } catch (err) {
+                                  setError(err instanceof ApiError ? err.message : String(err));
+                                }
+                              }}
+                            >
+                              <option value="">начальник не вказаний</option>
+                              {(rows ?? [])
+                                .filter((c) => c.role === "chief" && !c.blocked)
+                                .map((c) => (
+                                  <option key={c.id} value={c.id}>
+                                    начальник: {c.name}
+                                  </option>
+                                ))}
+                            </select>
+                          </div>
+                        )}
                       </td>
                       <td>
                         <span className={`pill ${u.blocked ? "err" : "ok"}`}>{u.blocked ? "Заблокований" : "Активний"}</span>
