@@ -181,7 +181,7 @@ export default function AuditPage() {
                 </tbody>
               </table>
             </div>
-            <div className="foot">
+            <div className="foot" style={{ display: "flex" }}>
               <span>Записи лише додаються: змінити чи видалити їх у програмі неможливо.</span>
               <span style={{ display: "flex", alignItems: "center", gap: 12 }}>{pages.footer}</span>
             </div>

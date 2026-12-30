@@ -24,24 +24,23 @@ Check 'no images\version.txt is not newer' (-not (Test-NewerVersion '' '1.2.2'))
 # copying the data: every file arrives unchanged, nothing else is copied, the source stays
 $base = Join-Path ([IO.Path]::GetTempPath()) "dilovod-test-$(Get-Random)"
 $from = Join-Path $base 'dilovod-1.2.1'; $to = Join-Path $base 'dilovod-data'
-New-Item -ItemType Directory -Force (Join-Path $from 'templates/sub'), (Join-Path $from 'logs'), (Join-Path $from 'images') | Out-Null
+New-Item -ItemType Directory -Force (Join-Path $from 'logs/sub'), (Join-Path $from 'images') | Out-Null
 Set-Content -LiteralPath (Join-Path $from '.env') 'POSTGRES_PASSWORD=x'
-[IO.File]::WriteAllBytes((Join-Path $from 'templates/01 шаблон.docx'), [byte[]](1..200))
-Set-Content -LiteralPath (Join-Path $from 'templates/01 шаблон.toml') 'a = 1'
-Set-Content -LiteralPath (Join-Path $from 'templates/sub/[x] 02.toml') 'b = 2'
+[IO.File]::WriteAllBytes((Join-Path $from 'logs/01 журнал.log'), [byte[]](1..200))
+Set-Content -LiteralPath (Join-Path $from 'logs/sub/[x] 02.log') 'b = 2'
 Set-Content -LiteralPath (Join-Path $from 'logs/setup.log') 'log'
 Set-Content -LiteralPath (Join-Path $from 'images/dilovod-api.tar') 'big'
 $script:SetupLog = Join-Path $base 'setup.log'
 try {
     $err = Copy-DataFolder $from $to
     Check "copy succeeds ($err)" (-not $err)
-    $a = (Get-FileHash -LiteralPath (Join-Path $from 'templates/01 шаблон.docx')).Hash
-    $b = (Get-FileHash -LiteralPath (Join-Path $to 'templates/01 шаблон.docx')).Hash
+    $a = (Get-FileHash -LiteralPath (Join-Path $from 'logs/01 журнал.log')).Hash
+    $b = (Get-FileHash -LiteralPath (Join-Path $to 'logs/01 журнал.log')).Hash
     Check 'Cyrillic name with a space arrives unchanged' ($a -eq $b)
-    Check 'square brackets in a name are not a wildcard' (Test-Path -LiteralPath (Join-Path $to 'templates/sub/[x] 02.toml'))
+    Check 'square brackets in a name are not a wildcard' (Test-Path -LiteralPath (Join-Path $to 'logs/sub/[x] 02.log'))
     Check '.env arrives' (Test-Path -LiteralPath (Join-Path $to '.env'))
     Check 'images are not data: not copied' (-not (Test-Path -LiteralPath (Join-Path $to 'images')))
-    Check 'the old folder is never deleted' ((Test-Path -LiteralPath (Join-Path $from '.env')) -and (Test-Path -LiteralPath (Join-Path $from 'templates/01 шаблон.toml')))
+    Check 'the old folder is never deleted' ((Test-Path -LiteralPath (Join-Path $from '.env')) -and (Test-Path -LiteralPath (Join-Path $from 'logs/01 журнал.log')))
     Check 'a folder that already has .env is refused' ([string](Copy-DataFolder $from $to) -match '\.env')
     $empty = Join-Path $base 'empty-source'; New-Item -ItemType Directory -Force $empty | Out-Null
     Check 'an empty source copies nothing and does not fail' (-not (Copy-DataFolder $empty (Join-Path $base 'target2')))

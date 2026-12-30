@@ -69,3 +69,13 @@ export const message = (e: unknown) => (e instanceof Error ? e.message : String(
 
 /** The first page of each role (stage2-roles.md, rule 1): its own main work. */
 export const MAIN_LABEL: Record<Role, string> = { superchief: "Реєстрація", chief: "Розписати", user: "Мої документи", admin: "Документи" };
+
+/** At most seven buttons: the first, the last, the current with its neighbours, «…» between. */
+export function pageWindow(current: number, pages: number): (number | "…")[] {
+  if (pages <= 7) return Array.from({ length: pages }, (_, i) => i);
+  const middle = [current - 1, current, current + 1].filter((i) => i > 0 && i < pages - 1);
+  if (current <= 2) middle.push(1, 2, 3);
+  if (current >= pages - 3) middle.push(pages - 4, pages - 3, pages - 2);
+  const keep = [...new Set([0, ...middle, pages - 1])].filter((i) => i >= 0 && i < pages).sort((x, y) => x - y);
+  return keep.flatMap((i, k) => (k && i - keep[k - 1] > 1 ? (["…", i] as const) : ([i] as const)));
+}

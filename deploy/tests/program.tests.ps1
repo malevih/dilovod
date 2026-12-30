@@ -42,10 +42,6 @@ try {
     New-Package $old '1.2.1'
     Set-Content -LiteralPath (Join-Path $old '.env') 'POSTGRES_PASSWORD=x'
     Check 'not a 1.2.1 folder with .env (the person''s settings)' (-not (Test-VersionFolder $old $data $app))
-    $tpl = Join-Path $base 'dilovod-1.2.0'
-    New-Package $tpl '1.2.0'
-    New-Item -ItemType Directory -Force (Join-Path $tpl 'templates') | Out-Null
-    Check 'not a folder with templates' (-not (Test-VersionFolder $tpl $data $app))
     $other = Join-Path $base 'Downloads/dilovod-notes'
     New-Item -ItemType Directory -Force $other | Out-Null
     Set-Content -LiteralPath (Join-Path $other 'start.ps1') 'mine'
@@ -76,7 +72,7 @@ try {
     New-Package $ran '1.4.1'
     $found = @(Get-OldFolders @($next, $ran, '') $data $app | ForEach-Object { Split-Path -Leaf $_ } | Sort-Object)
     Check 'old folders: both known and the 1.4.2 neighbour, none twice' (($found -join ',') -eq 'dilovod-1.4.1,dilovod-1.4.2,dilovod-1.4.3')
-    Check '... never the 1.2.1 folder with .env, nor the one with templates' (($found -notcontains 'dilovod-1.2.1') -and ($found -notcontains 'dilovod-1.2.0'))
+    Check '... never the 1.2.1 folder with .env' ($found -notcontains 'dilovod-1.2.1')
     Check 'nothing known: nothing found' (@(Get-OldFolders @('', $null) $data $app).Count -eq 0)
 } finally {
     Remove-Item -Recurse -Force -LiteralPath $base

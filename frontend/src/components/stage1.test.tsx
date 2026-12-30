@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { maskDmy, parseDmy } from "../lib";
+import { maskDmy, pageWindow, parseDmy } from "../lib";
 import { DataTable } from "./DataTable";
 import { DateField, NumberField, TextField } from "./form";
 import { useAction, useAutosave, useForm } from "./hooks";
@@ -307,5 +307,38 @@ describe("stage 2, rules 6–7: a field is saved when one leaves it", () => {
     await userEvent.click(screen.getByText("out")); // leaving B while A's save is still in flight
     await act(async () => release());
     expect(sent).toEqual(["1|", "1|2"]);
+  });
+});
+
+describe("pages: at most seven buttons, the current always among them", () => {
+  it("windows", () => {
+    expect(pageWindow(0, 5)).toEqual([0, 1, 2, 3, 4]);
+    expect(pageWindow(0, 25)).toEqual([0, 1, 2, 3, "…", 24]);
+    expect(pageWindow(12, 25)).toEqual([0, "…", 11, 12, 13, "…", 24]);
+    expect(pageWindow(24, 25)).toEqual([0, "…", 21, 22, 23, 24]);
+    for (let p = 8; p < 40; p++) for (let c = 0; c < p; c++) {
+      const w = pageWindow(c, p);
+      expect(w.length).toBeLessThanOrEqual(7);
+      expect(w).toContain(c);
+      expect(w[0]).toBe(0);
+      expect(w[w.length - 1]).toBe(p - 1);
+    }
+  });
+
+  it("20 · 50 · 100 switches and is remembered", async () => {
+    localStorage.clear();
+    const rows = Array.from({ length: 134 }, (_, i) => ({ id: i, no: String(1000 + i), who: "Коваль" }));
+    const table = () => (
+      <DataTable title="Документи" rows={rows} rowKey={(r) => r.id} match={(r) => r.no} initialSort={{ key: "no", dir: 1 }} empty="—" columns={[{ key: "no", label: "№", render: (r) => r.no, sort: (r) => r.no }]} />
+    );
+    const { unmount } = render(table());
+    expect(screen.getByText("1–20 з 134")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "50" }));
+    expect(screen.getByText("1–50 з 134")).toBeTruthy();
+    await userEvent.click(screen.getByLabelText("Наступна сторінка"));
+    expect(screen.getByText("51–100 з 134")).toBeTruthy();
+    unmount();
+    render(table());
+    expect(screen.getByText("1–50 з 134")).toBeTruthy();
   });
 });
