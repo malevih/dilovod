@@ -693,26 +693,51 @@ a.irow:hover { background: var(--panel-2); transition: none; }
 .state.mine { color: var(--accent); }
 .note { border-left: 2px solid var(--ink); padding: 6px 12px; background: var(--panel-2); }
 
-/* login (mockup 30.12): light, centred, the mark draws itself */
-.login2 { min-height: 100%; display: flex; flex-direction: column; background: var(--ground); position: relative; }
-.login2-main { flex: 1; display: flex; align-items: center; justify-content: center; padding: 48px 16px; }
-.login2-col { width: 420px; max-width: 100%; display: flex; flex-direction: column; gap: 28px; }
-.login2-brand { display: flex; align-items: center; gap: 16px; }
-.login2-brand b { display: block; font-size: 30px; font-weight: 700; line-height: 1.05; }
-.login2-brand small { font-size: 14px; color: var(--ink-2); }
-.login2 form { display: flex; flex-direction: column; gap: 16px; border-top: 2px solid var(--ink); padding-top: 22px; animation: rise var(--t-slow) var(--ease) 120ms backwards; }
-.login2 .box { height: 50px; }
-.login2 .box input { font-size: 17px; padding-left: 14px; }
+/* login 14 (design canvas, 30.12): a case on a dark desk; its cover swings round behind the
+   sheet and leaves the sign-in with a manila spine. Behind: a living journal and the big word. */
+.login3 { position: relative; min-height: 100%; overflow: hidden; background: var(--desk); display: flex; align-items: center; justify-content: center; padding: 96px 16px; }
+.login3-desk { position: absolute; inset: 0; pointer-events: none; }
+.login3-journal { position: absolute; left: 0; right: 0; top: 0; animation: journal 80s linear infinite; }
+@keyframes journal { from { transform: translateY(-50%); } }
+.login3-row { display: grid; grid-template-columns: 150px 90px 300px 260px 1fr; gap: 24px; padding: 0 56px; height: 44px; align-items: center; border-bottom: 1px solid var(--desk-line); color: var(--desk-text); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.login3-fade { position: absolute; inset: 0; background: linear-gradient(var(--desk) 0, transparent 22%, transparent 60%, var(--desk) 88%); }
+.login3-word { position: absolute; left: 0; bottom: -80px; font-size: 360px; font-weight: 700; letter-spacing: -0.045em; line-height: 1; color: var(--desk-word); white-space: nowrap; animation: word 40s ease-in-out infinite alternate; }
+@keyframes word { from { transform: translateX(-2%); } to { transform: translateX(-22%); } }
+.login3-brand { position: absolute; left: 56px; top: 48px; display: flex; align-items: center; gap: 12px; color: var(--panel); }
+.login3-brand b { font-size: 18px; }
+.login3-version { position: absolute; right: 32px; top: 52px; font-size: 13px; color: var(--ink-3); }
+.book { position: relative; width: 584px; max-width: 100%; min-height: 620px; perspective: 2400px; transform-style: preserve-3d; display: flex; box-shadow: 0 40px 90px var(--scrim); }
+.book-spine { flex: 0 0 64px; background: var(--manila); position: relative; }
+.book-spine i { position: absolute; left: 25px; width: 14px; height: 14px; border-radius: 50%; background: var(--desk); }
+.book-page { flex: 1; background: var(--panel); padding: 56px 52px; display: flex; flex-direction: column; gap: 16px; }
+.book-page h1 { font-size: 34px; font-weight: 700; line-height: 1.1; }
+.book-cover { position: absolute; left: 64px; top: 0; right: 0; bottom: 0; transform-origin: left center; transform-style: preserve-3d; pointer-events: none;
+  transform: rotateY(-360deg) translateZ(-2px); /* the end state: with less motion the cover is simply behind */
+  animation: cover-round 820ms 150ms cubic-bezier(0.55, 0, 0.35, 1) both; }
+.book-cover > div { position: absolute; inset: 0; backface-visibility: hidden; }
+.book-front { background: var(--panel); padding: 56px 48px; display: flex; flex-direction: column; gap: 16px; border-left: 1px solid var(--line); }
+.book-front b.title { font-size: 42px; font-weight: 700; line-height: 1.1; letter-spacing: -0.01em; }
+.book-back { transform: rotateY(180deg); background: var(--hover); }
+@keyframes cover-round { from { transform: rotateY(0) translateZ(1px); } to { transform: rotateY(-360deg) translateZ(-2px); } }
+.book.open .book-cover { animation: none; transform: rotateY(-360deg) translateZ(-2px); }
+.book-page > * { animation: rise 420ms var(--ease) backwards; }
+.book-page > :nth-child(1) { animation-delay: 700ms; }
+.book-page > :nth-child(2) { animation-delay: 760ms; }
+.book-page > :nth-child(3) { animation-delay: 820ms; }
+.book-page > :nth-child(n + 4) { animation-delay: 880ms; }
+.book.open .book-page > * { animation: none; }
+.stamp-sq { width: 32px; height: 32px; background: var(--accent); flex: 0 0 auto; }
+.book-line { display: flex; align-items: baseline; gap: 12px; border-bottom: 1px solid var(--ink); padding: 6px 0; font-size: 15px; color: var(--ink-2); }
+.book-line b { font-size: 17px; color: var(--ink); font-weight: 600; }
+.book .box { height: 50px; }
+.book .box input { font-size: 17px; padding-left: 14px; }
 .login2-go {
   height: 52px; border: 0; border-radius: var(--radius); background: var(--accent); color: var(--on-accent);
   font-size: 17px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; cursor: pointer;
 }
 .login2-go:hover { background: var(--accent-dark); }
 .login2-go:disabled { opacity: 0.6; cursor: default; }
-.login2-tape { height: 64px; border-top: 1px solid var(--line); background: var(--panel); overflow: hidden; display: flex; align-items: center; }
-.login2-tape div { display: flex; gap: 48px; white-space: nowrap; font: 500 15px var(--font); font-variant-numeric: tabular-nums; color: var(--ink-3); padding-left: 48px; animation: tape 60s linear infinite; }
-@keyframes tape { to { transform: translateX(-50%); } }
-.login2-version { position: absolute; right: 32px; top: 28px; font: 13px var(--mono); color: var(--ink-3); }
+@media (max-width: 700px) { .login3-word, .login3-journal { display: none; } .book-page { padding: 40px 24px; } }
 .logo.draw .lines { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 700ms var(--ease) 150ms forwards; }
 .logo.draw .stamp { transform-box: fill-box; transform-origin: center; animation: stamp 300ms var(--ease) 800ms backwards; }
 @keyframes draw { to { stroke-dashoffset: 0; } }

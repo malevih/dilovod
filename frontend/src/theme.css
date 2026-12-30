@@ -27,6 +27,14 @@
   --wait-bg: #FFF4CC;
   --wait-ink: #6B4E00;
 
+  /* the sign-in desk (login 14, 30.12): a dark desk, a manila spine — only on the sign-in page,
+     not the yellow of «без виконавця» */
+  --desk: #111214;
+  --desk-line: #18191C;
+  --desk-text: #2E2F34;
+  --desk-word: #1C1D21;
+  --manila: #E2B84A;
+
   --shade: rgba(17, 18, 20, 0.12);
   --scrim: rgba(17, 18, 20, 0.4);
 
