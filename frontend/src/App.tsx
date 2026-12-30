@@ -1,8 +1,8 @@
-/* The app shell: login gate, the side menu, routes to every page, live updates. */
+/* The app shell: login gate, the header, routes to every page, live updates. */
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api, type User } from "./api";
-import { Icon, Loading } from "./components/ui";
+import { Icon, Loading, Logo } from "./components/ui";
 import { AppFooter } from "./components/Version";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { LiveProvider } from "./components/LiveProvider";
@@ -70,7 +70,7 @@ export default function App() {
   return (
     <LiveProvider>
     <div className="shell">
-      <Sidebar
+      <Header
         user={user}
         onProfile={() => api.me().then(setUser, () => undefined)}
         onLogout={async () => {
@@ -109,121 +109,119 @@ export default function App() {
   );
 }
 
-function Badge({ n, label, tone = "red" }: { n: number; label: string; tone?: "red" | "grey" | "blue" }) {
+function Badge({ n, label }: { n: number; label: string }) {
   if (!n) return null;
-  const style =
-    tone === "grey"
-      ? { color: "var(--navy-ink)", background: "var(--navy-4)" }
-      : { color: "#fff", background: tone === "blue" ? "var(--blue)" : "var(--err-fill)" };
   return (
-    <>
-      <span className="count" aria-label={`${label}: ${n}`} style={{ marginLeft: "auto", ...style }}>
-        {n}
-      </span>
-      <span className="dot" aria-hidden="true" />
-    </>
+    <span className="count" aria-label={`${label}: ${n}`}>
+      {n}
+    </span>
   );
 }
 
-const SIDE_KEY = "dilovod.side";
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0] ?? "")
+    .join("")
+    .toUpperCase();
 
-/** Folded to icons or not: remembered in this browser, Ctrl+B like in an editor. */
-function useFolded(): [boolean, () => void] {
-  const [folded, setFolded] = useState(() => {
-    try {
-      return localStorage.getItem(SIDE_KEY) === "mini";
-    } catch {
-      return false;
-    }
-  });
-  const toggle = () =>
-    setFolded((f) => {
-      try {
-        localStorage.setItem(SIDE_KEY, f ? "full" : "mini");
-      } catch {
-        // private mode: just not remembered
-      }
-      return !f;
-    });
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "b") {
-        e.preventDefault();
-        toggle();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-  return [folded, toggle];
-}
-
-function Sidebar({ user, onLogout, onProfile }: { user: User; onLogout: () => void; onProfile: () => void }) {
+/** The header (stage1-shell.md, rule 6): sections by role; the name opens Довідка, пароль, Вийти. */
+function Header({ user, onLogout, onProfile }: { user: User; onLogout: () => void; onProfile: () => void }) {
   const attention = useAttention(user.role === "admin");
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const [menu, setMenu] = useState(false);
   const [proposing, setProposing] = useState(false);
   const [sent, setSent] = useState(false);
   const [profile, setProfile] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
-  const [folded, toggle] = useFolded();
-  const label = folded ? "Показати меню" : "Сховати меню";
+  const wrap = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "F1") {
+        e.preventDefault();
+        navigate("/dovidka");
+      }
+      if (e.key === "Escape") setMenu(false);
+      // «/» puts the cursor into the page's search, unless one is typing (stage1-shell.md, rule 15)
+      const t = e.target as HTMLElement;
+      const typing = t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName);
+      if (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const box = document.querySelector<HTMLInputElement>(".dialog input[data-search]") ?? document.querySelector<HTMLInputElement>("input[data-search]");
+        if (box) {
+          e.preventDefault();
+          box.focus();
+        }
+      }
+    };
+    const onClick = (e: MouseEvent) => {
+      if (!wrap.current?.contains(e.target as Node)) setMenu(false);
+    };
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("mousedown", onClick);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("mousedown", onClick);
+    };
+  }, [navigate]);
+
+  const pick = (go: () => void) => () => {
+    setMenu(false);
+    go();
+  };
   return (
-    <aside className={folded ? "side mini" : "side"}>
-      <div className="side-head">
-        <NavLink to="/" className="brand" aria-label="dilovod, огляд">
-          <span className="brand-mark">
-            <Icon name="check" size={18} width={2.2} />
-          </span>
-          <span>
-            <b>dilovod</b>
-            <small>облік документів</small>
-          </span>
-        </NavLink>
-        <button type="button" className="side-toggle" onClick={toggle} aria-label={label} aria-expanded={!folded} title={`${label} (Ctrl+B)`}>
-          <Icon name="panel" />
-        </button>
-      </div>
+    <header className="head">
+      <NavLink to="/" className="brand" aria-label="Діловод, документи">
+        <Logo />
+        <b>Діловод</b>
+      </NavLink>
       <nav className="nav" aria-label="Розділи">
-        <NavLink to="/" end title="Документи">
-          <Icon name="overview" />
-          <span className="lbl">Документи</span>
+        <NavLink to="/" end>
+          Документи
         </NavLink>
         {user.role === "admin" && (
-          <NavLink to="/admin" title="Адміністрування" className={({ isActive }) => (isActive || pathname.startsWith("/admin/") ? "active" : "")}>
-            <Icon name="shield" />
-            <span className="lbl">Адміністрування</span>
+          <NavLink to="/admin" className={({ isActive }) => (isActive || pathname.startsWith("/admin/") ? "active" : "")}>
+            Адміністрування
             <Badge n={attention.failed_logins + attention.errors} label="невдалі входи й нові помилки" />
           </NavLink>
         )}
-        <button type="button" className="navbtn" title="Пропозиції" onClick={() => setProposing(true)}>
-          <Icon name="bulb" />
-          <span className="lbl">Пропозиції</span>
-        </button>
-        {/* in the list, not pinned to the bottom (11.11, Дмитрий) */}
-        <NavLink to="/dovidka" title="Довідка">
-          <Icon name="help" />
-          <span className="lbl">Довідка</span>
-        </NavLink>
       </nav>
-      <div className="me">
-        <span className="avatar" aria-hidden="true" title={folded ? user.name : undefined}>
-          {user.name.slice(0, 1)}
-        </span>
-        <span>
-          {/* 1.8: the name opens «Мій профіль» */}
-          <button type="button" className="me-name" title="Мій профіль" onClick={() => setProfile(true)}>
-            {user.name}
-          </button>
-          {/* «Мої сеанси» moved into «Мій профіль» (1.8.1) */}
-          <small>{user.role_label}</small>
-        </span>
-        <button onClick={onLogout}>Вийти</button>
-      </div>
-      {folded && (
-        <button type="button" className="side-toggle" style={{ alignSelf: "center" }} onClick={onLogout} aria-label="Вийти" title="Вийти">
-          <Icon name="logout" />
+      <div className="me-wrap" ref={wrap}>
+        <button type="button" className="me" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
+          <span className="avatar" aria-hidden="true">
+            {initials(user.name)}
+          </span>
+          <span>
+            <b>{user.name}</b>
+            <small>{user.role_label}</small>
+          </span>
+          <Icon name="down" size={12} />
         </button>
-      )}
+        {menu && (
+          <div className="me-menu" role="menu">
+            <div className="who">
+              {user.name}
+              <br />
+              логін {user.login}
+            </div>
+            <button role="menuitem" onClick={pick(() => navigate("/dovidka"))}>
+              Довідка <kbd>F1</kbd>
+            </button>
+            {/* 30.12: no profile page; changing one's own password stays reachable */}
+            <button role="menuitem" onClick={pick(() => setProfile(true))}>
+              Мої дані й пароль
+            </button>
+            <button role="menuitem" onClick={pick(() => setProposing(true))}>
+              Запропонувати зміну
+            </button>
+            <button role="menuitem" onClick={pick(onLogout)}>
+              Вийти
+            </button>
+          </div>
+        )}
+      </div>
       {proposing && (
         <ProposalDialog
           onClose={() => setProposing(false)}
@@ -246,7 +244,7 @@ function Sidebar({ user, onLogout, onProfile }: { user: User; onLogout: () => vo
         />
       )}
       {saved && <Toast text={saved} onDone={() => setSaved(null)} />}
-    </aside>
+    </header>
   );
 }
 

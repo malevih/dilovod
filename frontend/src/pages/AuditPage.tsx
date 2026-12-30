@@ -152,7 +152,7 @@ export default function AuditPage() {
                 </thead>
                 <tbody>
                   {pages.shown.map((r, i) => {
-                    const [fg, bg] = TONE[r.action] ?? ["#475467", "var(--line-2)"];
+                    const [fg, bg] = TONE[r.action] ?? ["var(--ink-2)", "var(--line-2)"];
                     return (
                       <tr key={`${r.at}-${i}`}>
                         <td className="num" style={{ whiteSpace: "nowrap", color: "var(--ink-2)" }}>{at(r.at)}</td>

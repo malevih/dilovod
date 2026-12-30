@@ -124,7 +124,7 @@ export default function UsersPage({ me }: { me: User }) {
                         </div>
                       </td>
                       <td>
-                        <span className="pill" style={plain ? { color: "#475467", background: "var(--line-2)" } : { color: "var(--blue-ink)", background: "var(--blue-bg)" }}>
+                        <span className="pill" style={plain ? { color: "var(--ink-2)", background: "var(--line-2)" } : { color: "var(--blue-ink)", background: "var(--blue-bg)" }}>
                           {u.role_label.slice(0, 1).toUpperCase() + u.role_label.slice(1)}
                         </span>
                         {plain && (
