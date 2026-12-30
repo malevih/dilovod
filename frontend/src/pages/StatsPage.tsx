@@ -97,7 +97,6 @@ export default function StatsPage() {
                   label: "Прострочено",
                   render: (r) => <span className={`num${r.overdue ? " late-text" : ""}`}>{r.overdue}</span>,
                   sort: (r) => r.overdue,
-                  ,
                 },
               ]}
               empty="За цей період ніхто нічого не отримав."
