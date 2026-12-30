@@ -38,7 +38,11 @@
   --shade: rgba(17, 18, 20, 0.12);
   --scrim: rgba(17, 18, 20, 0.4);
 
-  --radius: 2px;
+  /* soft, not pills (redesign.md, 30.12): fields and buttons, panels, dialogs, small labels */
+  --radius: 10px;
+  --radius-panel: 16px;
+  --radius-dialog: 20px;
+  --radius-label: 6px;
   --font: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
   --mono: "IBM Plex Mono", Consolas, ui-monospace, monospace;
 

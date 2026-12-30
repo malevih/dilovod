@@ -4,14 +4,15 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
 from dilovod.domain.audit import Actor, Role
 from dilovod.domain.cases import Case, Filing, Location
+from dilovod.domain.documents import Document
 from dilovod.domain.errors import InputError
-from dilovod.infrastructure.db.documents import _person
+from dilovod.infrastructure.db.documents import _document, _documents, _person, seen_by
 from dilovod.infrastructure.db.models import CaseRow, DocumentRow, FilingRow, UserRow
 from dilovod.infrastructure.db.session import NotFoundError
 
@@ -80,29 +81,34 @@ class Cases:
         )
         return {row.document_id: (_filing(row), _case(row.case)) for row in rows}
 
-    def in_case(self, case_id: int) -> list[tuple[Filing, DocumentRow]]:
-        """Every document of the справа: № and date are shown to all who see the справа."""
+    def in_case(self, case_id: int, actor: Actor) -> list[tuple[Filing, Document]]:
+        """Its documents, those the person may see (``_shown``)."""
         rows = self.session.execute(
-            select(FilingRow, DocumentRow)
-            .join(DocumentRow, DocumentRow.id == FilingRow.document_id)
-            .where(FilingRow.case_id == case_id)
+            _documents()
+            .add_columns(FilingRow)
+            .join(FilingRow, DocumentRow.id == FilingRow.document_id)
+            .join(CaseRow, CaseRow.id == FilingRow.case_id)
+            .where(FilingRow.case_id == case_id, _shown(actor))
             .order_by(FilingRow.volume.nulls_first(), DocumentRow.doc_date, DocumentRow.id)
         )
-        return [(_filing(f), d) for f, d in rows]
+        return [(_filing(f), _document(d)) for d, f in rows]
 
-    def waiting(self, case_ids: list[int]) -> dict[int, int]:
-        """How many documents of each справа still have no том or sheets."""
+    def numbers(self, case_ids: list[int], actor: Actor) -> dict[int, tuple[int, int]]:
+        """Of each справа: how many documents still have no том or sheets, and how many in all."""
         if not case_ids:
             return {}
         rows = self.session.execute(
-            select(FilingRow.case_id, func.count())
-            .where(
-                FilingRow.case_id.in_(case_ids),
-                or_(FilingRow.volume.is_(None), FilingRow.sheets == ""),
+            select(
+                FilingRow.case_id,
+                func.count().filter(or_(FilingRow.volume.is_(None), FilingRow.sheets == "")),
+                func.count(),
             )
+            .join(CaseRow, CaseRow.id == FilingRow.case_id)
+            .join(DocumentRow, DocumentRow.id == FilingRow.document_id)
+            .where(FilingRow.case_id.in_(case_ids), _shown(actor))
             .group_by(FilingRow.case_id)
         )
-        return {case_id: count for case_id, count in rows}
+        return {case_id: (waiting, count) for case_id, waiting, count in rows}
 
     def unfile(self, document_id: int) -> None:
         """«Скасувати» of the first filing: the document is in no справа again."""
@@ -131,6 +137,12 @@ class Cases:
         row.sheets = filing.sheets
         row.location = filing.location
         self.session.flush()
+
+
+def _shown(actor: Actor) -> ColumnElement[bool]:
+    """Which documents of a справа a person sees: his own; its відповідальний — every one, he
+    writes their том and аркуші (but the зміст only of those he may see: CaseBook.get)."""
+    return (CaseRow.responsible_id == actor.user_id) | seen_by(actor)
 
 
 def filing_snapshot(filing: Filing | None) -> dict[str, object] | None:

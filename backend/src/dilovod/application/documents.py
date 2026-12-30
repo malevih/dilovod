@@ -5,19 +5,22 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, date, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session, sessionmaker
 
 from dilovod.domain import documents as rules
-from dilovod.domain.audit import Actor, AuditAction, Role
+from dilovod.domain.audit import Actor, AuditAction, AuditEvent, Role
 from dilovod.domain.dictionaries import Kind
-from dilovod.domain.documents import DocKind, Document, Fields, Person
+from dilovod.domain.documents import DocKind, Document, Fields, Person, State
 from dilovod.domain.errors import ForbiddenError, InputError
 from dilovod.domain.stats import Report, report
 from dilovod.infrastructure.db.accounts import Accounts
+from dilovod.infrastructure.db.bell import Bell, Line
 from dilovod.infrastructure.db.dictionaries import Dictionaries
-from dilovod.infrastructure.db.documents import Documents, snapshot
+from dilovod.infrastructure.db.documents import Documents, Filter, Load, snapshot
 from dilovod.infrastructure.db.session import NotFoundError, transaction
 
 FIELDS = {
@@ -50,9 +53,40 @@ class DocumentFlow:
         with transaction(self.sessions) as session:
             return _visible(Documents(session).get(document_id), actor)
 
-    def visible(self, actor: Actor, *, mine: bool = False, query: str = "") -> list[Document]:
+    def find(
+        self, actor: Actor, wanted: Filter, page: int = 0, per: int | None = None
+    ) -> tuple[list[Document], dict[str, int]]:
+        """«Реєстр»: one page and the numbers of the tabs; ``per`` None: everything (Excel)."""
         with transaction(self.sessions) as session:
-            return Documents(session).visible(actor, mine=mine, query=query)
+            documents = Documents(session)
+            found = documents.find(actor, wanted, limit=per, offset=page * (per or 0))
+            return found, documents.counts(actor, wanted)
+
+    def desk(self, actor: Actor) -> list[Document]:
+        with transaction(self.sessions) as session:
+            return Documents(session).desk(actor)
+
+    def workload(self, actor: Actor, start: date | None, end: date | None) -> list[Load]:
+        if actor.role not in (Role.SUPERCHIEF, Role.CHIEF):
+            raise ForbiddenError("Навантаження людей бачать начальники.")
+        with transaction(self.sessions) as session:
+            return Documents(session).workload(actor, start, end)
+
+    def history(self, document_id: int, actor: Actor) -> list[tuple[datetime, str, AuditEvent]]:
+        """The card's «Журнал», newest first: (when, who, what)."""
+        with transaction(self.sessions) as session:
+            _visible(Documents(session).get(document_id), actor)
+            return Accounts(session).history(f"document:{document_id}")
+
+    def bell(self, actor: Actor) -> tuple[int, list[Line]]:
+        with transaction(self.sessions) as session:
+            bell = Bell(session)
+            bell.remind(actor.user_id or 0)
+            return bell.lines(actor.user_id or 0)
+
+    def bell_read(self, actor: Actor, line_id: int | None) -> None:
+        with transaction(self.sessions) as session:
+            Bell(session).read(actor.user_id or 0, line_id)
 
     def due(self, actor: Actor, start: date, end: date) -> list[Document]:
         with transaction(self.sessions) as session:
@@ -67,12 +101,16 @@ class DocumentFlow:
             raise ForbiddenError("Статистику бачать начальники.")
         with transaction(self.sessions) as session:
             found = Documents(session).dated(actor, start, end)
+            today = Documents(session).today()
             items = Dictionaries(session).items(Kind.RESULT, with_inactive=True)
-        return report(found, date.today()), found, {i.id: i.name for i in items}
+        return report(found, today), found, {i.id: i.name for i in items}
 
-    def people(self) -> list[Person]:
+    def people(self, actor: Actor) -> list[tuple[Person, int]]:
+        """Whom one can pick, and to those who give out work — how much each already has."""
         with transaction(self.sessions) as session:
-            return Documents(session).people()
+            documents = Documents(session)
+            loads = documents.loads() if actor.role in (Role.SUPERCHIEF, Role.CHIEF) else {}
+            return [(p, loads.get(p.id, 0)) for p in documents.people()]
 
     def register(
         self,
@@ -83,6 +121,7 @@ class DocumentFlow:
         super_deadline: date,
         addressee_ids: list[int],
         urgent: bool = False,
+        summary: str = "",
     ) -> Document:
         with transaction(self.sessions) as session:
             documents = Documents(session)
@@ -93,7 +132,7 @@ class DocumentFlow:
                 _check_item(session, Kind.RESOLUTION, resolution_id, "резолюцію")
             document = documents.add(
                 rules.register(
-                    actor, number, doc_date, resolution_id, super_deadline, people, urgent
+                    actor, number, doc_date, resolution_id, super_deadline, people, urgent, summary
                 )
             )
             names = ", ".join(p.name for p in people)
@@ -108,6 +147,7 @@ class DocumentFlow:
                     json.dumps({"doc": None}),  # undone: the document goes (rule 13)
                 )
             )
+            _ring(session, actor, AuditAction.DOCUMENT_REGISTERED, None, document)
             return document
 
     def create_prepared(
@@ -138,14 +178,21 @@ class DocumentFlow:
         return self._act(document_id, actor, AuditAction.PREPARED_CHANGED, rule, _said_filled)
 
     def assign(
-        self, document_id: int, actor: Actor, executor_id: int, dept_deadline: date | None = None
+        self,
+        document_id: int,
+        actor: Actor,
+        executor_id: int,
+        dept_deadline: date | None = None,
     ) -> Document:
         return self._act(
             document_id,
             actor,
             AuditAction.DOCUMENT_ASSIGNED,
             lambda session, before: rules.assign(
-                before, actor, _executor(session, executor_id), dept_deadline
+                before,
+                actor,
+                _executor(session, executor_id),
+                dept_deadline,
             ),
             _said_assigned,
         )
@@ -163,9 +210,12 @@ class DocumentFlow:
             lambda before, after: f"{_name(before.executor)} → {_said_assigned(before, after)}",
         )
 
-    def fill(self, document_id: int, actor: Actor, fields: Fields) -> Document:
+    def fill(self, document_id: int, actor: Actor, changes: dict[str, Any]) -> Document:
+        """``changes``: only the fields this person changed, so that two people filling one
+        document do not wipe each other's (redesign.md, rule 4)."""
+
         def rule(session: Session, before: Document) -> Document:
-            after = rules.fill(before, actor, fields)
+            after = rules.fill(before, actor, replace(before.fields, **changes))
             _check_fields(session, after.fields, before.fields)
             link = after.fields.prepared_id
             if link not in (None, before.fields.prepared_id):
@@ -241,12 +291,13 @@ class DocumentFlow:
             after = rule(session, before)
             if after == before:  # the same fields sent again: nothing happened
                 return before
-            documents.save(after)
+            after = documents.save(after)
             details = f"№ {after.number}"
             if words := said(before, after):
                 details += f": {words}"
             kept = json.dumps({"doc": snapshot(before)}) if action in UNDOABLE else ""
             Accounts(session).record(actor.event(action, f"document:{document_id}", details, kept))
+            _ring(session, actor, action, before, after)
         return after
 
 
@@ -264,6 +315,32 @@ def _executor(
     if person is None:
         raise InputError(missing)
     return person
+
+
+def _ring(
+    session: Session, actor: Actor, action: AuditAction, before: Document | None, after: Document
+) -> None:
+    """Who hears about it (redesign.md, rule 14); never the person who did it."""
+    executor = {after.executor.id} if after.executor else set()
+    heard: list[tuple[set[int], str]] = []
+    if action in (
+        AuditAction.DOCUMENT_REGISTERED,
+        AuditAction.DOCUMENT_ASSIGNED,
+        AuditAction.DOCUMENT_REASSIGNED,
+    ):
+        if before is None:
+            heard.append(({p.id for p in after.chiefs}, "Новий документ на розпис"))
+        heard.append((executor, "Вам призначено документ"))
+    elif action is AuditAction.DOCUMENT_COMPLETED and after.state is State.REVIEW:
+        chiefs = {after.leader.id} if after.leader else {p.id for p in after.chiefs}
+        said = f"{_name(after.executor)} виконав документ"
+        heard.append((chiefs or Documents(session).superchiefs(), said))
+    elif action in (AuditAction.DOCUMENT_RETURNED, AuditAction.DOCUMENT_REOPENED):
+        heard.append((executor, f"Повернули: {after.note}"))
+    elif action is AuditAction.DOCUMENT_APPROVED:
+        heard.append((executor, "Документ перевірено і закрито"))
+    for ids, title in heard:
+        Bell(session).ring(ids - {actor.user_id or 0}, after.id, action.value, title)
 
 
 def _check_item(session: Session, kind: Kind, item_id: int, what: str) -> None:

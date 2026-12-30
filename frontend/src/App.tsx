@@ -1,5 +1,5 @@
 /* The app shell: login gate, the header, routes to every page, live updates. */
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api, type User } from "./api";
 import { Icon, Loading, Logo } from "./components/ui";
@@ -13,7 +13,14 @@ import { Toast } from "./components/ui";
 import AuditPage from "./pages/AuditPage";
 import DictionariesPage from "./pages/DictionariesPage";
 import ErrorsPage from "./pages/ErrorsPage";
-import WorkPage from "./pages/WorkPage";
+import CalendarPage from "./pages/work/CalendarPage";
+import CasesPage from "./pages/work/CasesPage";
+import ChiefDesk from "./pages/work/ChiefDesk";
+import Registry from "./pages/work/Registry";
+import SuperDesk from "./pages/work/SuperDesk";
+import WorkerDesk from "./pages/work/WorkerDesk";
+import { Bell } from "./components/Bell";
+import { HelpDrawer } from "./components/HelpDrawer";
 import { MAIN_LABEL } from "./lib";
 import StatsPage from "./pages/StatsPage";
 import ReconcilePage from "./pages/ReconcilePage";
@@ -88,10 +95,11 @@ export default function App() {
         <FocusOnRoute />
         <ErrorBoundary resetKey={location.pathname}>
         <Routes>
-          <Route path="/" element={<WorkPage key="main" user={user} view="main" />} />
-          <Route path="/dokumenty" element={<WorkPage key="docs" user={user} view="docs" />} />
-          <Route path="/spravy" element={<WorkPage key="cases" user={user} view="cases" />} />
-          <Route path="/kalendar" element={user.role === "admin" ? <Navigate to="/" replace /> : <WorkPage key="calendar" user={user} view="calendar" />} />
+          <Route path="/" element={<Desk user={user} />} />
+          <Route path="/reiestr" element={<Registry user={user} />} />
+          <Route path="/dokumenty" element={<Navigate to="/reiestr" replace />} />
+          <Route path="/spravy" element={<CasesPage user={user} />} />
+          <Route path="/kalendar" element={user.role === "admin" ? <Navigate to="/" replace /> : <CalendarPage user={user} />} />
           <Route path="/statystyka" element={user.role === "superchief" || user.role === "chief" ? <StatsPage /> : <Navigate to="/" replace />} />
           <Route path="/zvirka" element={user.reconcile ? <ReconcilePage /> : <Navigate to="/" replace />} />
           <Route path="/maket" element={<Navigate to="/" replace />} />
@@ -120,6 +128,14 @@ export default function App() {
   );
 }
 
+/** Each role's own first page (redesign.md, rule 6). */
+function Desk({ user }: { user: User }) {
+  if (user.role === "superchief") return <SuperDesk user={user} />;
+  if (user.role === "chief") return <ChiefDesk user={user} />;
+  if (user.role === "user") return <WorkerDesk user={user} />;
+  return <Registry user={user} />;
+}
+
 function Badge({ n, label }: { n: number; label: string }) {
   if (!n) return null;
   return (
@@ -141,8 +157,8 @@ const initials = (name: string) =>
 function Header({ user, onLogout, onProfile }: { user: User; onLogout: () => void; onProfile: () => void }) {
   const attention = useAttention(user.role === "admin");
   const { pathname } = useLocation();
-  const navigate = useNavigate();
   const [menu, setMenu] = useState(false);
+  const [help, setHelp] = useState(false);
   const [proposing, setProposing] = useState(false);
   const [sent, setSent] = useState(false);
   const [profile, setProfile] = useState(false);
@@ -153,7 +169,7 @@ function Header({ user, onLogout, onProfile }: { user: User; onLogout: () => voi
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "F1") {
         e.preventDefault();
-        navigate("/dovidka");
+        setHelp(true);
       }
       if (e.key === "Escape") setMenu(false);
       // «/» puts the cursor into the page's search, unless one is typing (stage1-shell.md, rule 15)
@@ -176,8 +192,9 @@ function Header({ user, onLogout, onProfile }: { user: User; onLogout: () => voi
       window.removeEventListener("keydown", onKey);
       document.removeEventListener("mousedown", onClick);
     };
-  }, [navigate]);
+  }, []);
 
+  const closeHelp = useCallback(() => setHelp(false), []);
   const pick = (go: () => void) => () => {
     setMenu(false);
     go();
@@ -193,10 +210,10 @@ function Header({ user, onLogout, onProfile }: { user: User; onLogout: () => voi
         <NavLink to="/" end>
           {MAIN_LABEL[user.role]}
         </NavLink>
-        {user.role !== "admin" && user.role !== "user" && <NavLink to="/dokumenty">Документи</NavLink>}
+        {user.role !== "admin" && <NavLink to="/reiestr">Реєстр</NavLink>}
         {user.role !== "admin" && <NavLink to="/spravy">Справи</NavLink>}
         {user.role !== "admin" && <NavLink to="/kalendar">Календар</NavLink>}
-        {(user.role === "superchief" || user.role === "chief") && <NavLink to="/statystyka">Статистика</NavLink>}
+        {(user.role === "superchief" || user.role === "chief") && <NavLink to="/statystyka">Звіт</NavLink>}
         {user.reconcile && <NavLink to="/zvirka">Звірка</NavLink>}
         {user.role === "admin" && (
           <NavLink to="/admin" className={({ isActive }) => (isActive || pathname.startsWith("/admin/") ? "active" : "")}>
@@ -205,6 +222,8 @@ function Header({ user, onLogout, onProfile }: { user: User; onLogout: () => voi
           </NavLink>
         )}
       </nav>
+      <span className="spacer" />
+      {user.role !== "admin" && <Bell />}
       <div className="me-wrap" ref={wrap}>
         <button type="button" className="me" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
           <span className="avatar" aria-hidden="true">
@@ -223,7 +242,7 @@ function Header({ user, onLogout, onProfile }: { user: User; onLogout: () => voi
               <br />
               логін {user.login}
             </div>
-            <button role="menuitem" onClick={pick(() => navigate("/dovidka"))}>
+            <button role="menuitem" onClick={pick(() => setHelp(true))}>
               Довідка <kbd>F1</kbd>
             </button>
             {/* 30.12: no profile page; changing one's own password stays reachable */}
@@ -239,6 +258,7 @@ function Header({ user, onLogout, onProfile }: { user: User; onLogout: () => voi
           </div>
         )}
       </div>
+      {help && <HelpDrawer onClose={closeHelp} />}
       {proposing && (
         <ProposalDialog
           onClose={() => setProposing(false)}

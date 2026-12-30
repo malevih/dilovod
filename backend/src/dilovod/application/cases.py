@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from dilovod.domain import cases as rules
 from dilovod.domain import documents as document_rules
-from dilovod.domain.audit import Actor, AuditAction
+from dilovod.domain.audit import Actor, AuditAction, Role
 from dilovod.domain.cases import Case, Filing, Location
 from dilovod.domain.dictionaries import Kind
 from dilovod.domain.errors import InputError
@@ -23,18 +23,20 @@ from dilovod.infrastructure.db.session import NotFoundError, transaction
 
 @dataclass(frozen=True, slots=True)
 class CaseEntry:
-    """One document as the справа shows it: № and date to everybody who sees the справа."""
+    """One document as the справа shows it: № and date also to its відповідальний."""
 
     document_id: int
     number: str
     doc_date: date
     filing: Filing
+    summary: str | None = None  # None: the person may not see the document itself
 
 
 @dataclass(frozen=True, slots=True)
 class CaseView:
     case: Case
     waiting: int  # documents without том or sheets
+    count: int = 0
     entries: tuple[CaseEntry, ...] = ()
 
 
@@ -46,18 +48,46 @@ class CaseBook:
         with transaction(self.sessions) as session:
             cases = Cases(session)
             found = cases.visible(actor)
-            waiting = cases.waiting([c.id for c in found])
-            return [CaseView(c, waiting.get(c.id, 0)) for c in found]
+            numbers = cases.numbers([c.id for c in found], actor)
+            return [CaseView(c, *numbers.get(c.id, (0, 0))) for c in found]
 
     def get(self, case_id: int, actor: Actor) -> CaseView:
         with transaction(self.sessions) as session:
             cases = Cases(session)
             case = _visible(cases.get(case_id), actor)
             entries = tuple(
-                CaseEntry(row.id, row.number, row.doc_date, filing)
-                for filing, row in cases.in_case(case_id)
+                CaseEntry(
+                    d.id,
+                    d.number,
+                    d.doc_date,
+                    filing,
+                    d.fields.summary if document_rules.sees(d, actor) else None,
+                )
+                for filing, d in cases.in_case(case_id, actor)
             )
-            return CaseView(case, sum(e.filing.waiting for e in entries), entries)
+            waiting = sum(e.filing.waiting for e in entries)
+            return CaseView(case, waiting, len(entries), entries)
+
+    def start(self, actor: Actor, number: str, title: str, responsible_id: int | None) -> Case:
+        """«Нова справа» without a document (redesign.md, rule 12). The суперначальник says who
+        answers for it; anybody else answers himself."""
+        with transaction(self.sessions) as session:
+            documents, cases = Documents(session), Cases(session)
+            me = documents.person(actor.user_id or 0)
+            if me is None:
+                raise InputError("Оберіть відповідального зі списку.")
+            case = rules.new_case(actor, me, number, title, None)
+            if me.role is Role.SUPERCHIEF:
+                person = documents.person(responsible_id or 0)
+                if person is None:
+                    raise InputError("Оберіть відповідального зі списку.")
+                case = rules.change_responsible(case, actor, person)
+            case = cases.add(case)
+            words = f"№ {case.number} {case.title}".strip()
+            Accounts(session).record(
+                actor.event(AuditAction.CASE_CREATED, f"case:{case.id}", words)
+            )
+            return case
 
     def file(
         self,

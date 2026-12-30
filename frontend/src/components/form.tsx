@@ -5,10 +5,20 @@ import { addDays, dmy, maskDmy, parseDmy, todayIso } from "../lib";
 import { MonthGrid } from "./MonthGrid";
 import { ClearButton, Icon } from "./ui";
 
-export function Field({ label, error, hint, wide, children, htmlFor }: { label: string; error?: string; hint?: ReactNode; wide?: boolean; children: ReactNode; htmlFor?: string }) {
+/** The red star of a field one cannot go on without. */
+export const Star = () => (
+  <span className="req" aria-hidden="true">
+    {" *"}
+  </span>
+);
+
+export function Field({ label, error, hint, wide, children, htmlFor, required }: { label: string; error?: string; hint?: ReactNode; wide?: boolean; children: ReactNode; htmlFor?: string; required?: boolean }) {
   return (
     <div className={error ? "field bad" : "field"} style={wide ? { gridColumn: "1 / -1" } : undefined}>
-      <label htmlFor={htmlFor}>{label}</label>
+      <label htmlFor={htmlFor}>
+        {label}
+        {required && <Star />}
+      </label>
       {children}
       {error ? (
         <span className="field-error" role="alert">
@@ -44,7 +54,12 @@ export function TextField({ value, onChange, clearLabel = "Очистити", ..
 
 /** Digits only — typed or pasted («12а» → «12»). */
 export function NumberField({ value, onChange, ...rest }: Plain & { value: string; onChange: (v: string) => void }) {
-  return <input className="input num" inputMode="numeric" value={value} onChange={(e) => onChange(e.target.value.replace(/\D/g, ""))} {...rest} />;
+  return (
+    <span className="input-wrap">
+      <input className="input num" inputMode="numeric" value={value} onChange={(e) => onChange(e.target.value.replace(/\D/g, ""))} {...rest} />
+      {value && !rest.disabled && <ClearButton label="Очистити" onClick={() => onChange("")} />}
+    </span>
+  );
 }
 
 /** дд.мм.рррр with a calendar under the button. ``onChange`` gets an ISO day once the text is a
@@ -58,6 +73,9 @@ export function DateField({
   label,
   autoFocus,
   shortcuts = true,
+  required,
+  missing = "",
+  days,
 }: {
   value: string;
   onChange: (iso: string) => void;
@@ -67,6 +85,11 @@ export function DateField({
   label: string;
   autoFocus?: boolean;
   shortcuts?: boolean;
+  required?: boolean;
+  /** said under the box when the form was sent without it */
+  missing?: string;
+  /** buttons beside the box: that many days from today */
+  days?: number[];
 }) {
   const own = useId();
   const boxId = id ?? own;
@@ -119,7 +142,7 @@ export function DateField({
 
   return (
     <div
-      className={error ? "field bad" : "field"}
+      className={error || missing ? "field bad" : "field"}
       ref={wrap}
       onKeyDown={(e) => {
         if (e.key === "Escape" && open) {
@@ -129,7 +152,11 @@ export function DateField({
         }
       }}
     >
-      <label htmlFor={boxId}>{label}</label>
+      <label htmlFor={boxId}>
+        {label}
+        {required && <Star />}
+      </label>
+      <div className="date-row">
       <span className="input-wrap date">
         <input
           ref={input}
@@ -149,9 +176,18 @@ export function DateField({
           <Icon name="calendar" size={16} />
         </button>
       </span>
-      {error && (
+      {days?.map((n) => {
+        const iso = addDays(todayIso(), n);
+        return (
+          <button key={n} type="button" className="btn2 day" aria-pressed={value === iso} aria-label={`Через ${n} дн.`} disabled={(!!min && iso < min) || (!!max && iso > max)} onClick={() => pick(iso)}>
+            +{n}
+          </button>
+        );
+      })}
+      </div>
+      {(error || missing) && (
         <span className="field-error" role="alert">
-          {error}
+          {error || missing}
         </span>
       )}
       {open && (

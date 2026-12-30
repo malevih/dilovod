@@ -68,7 +68,7 @@ export const docNo = (number: string) => `№ ${number}`;
 export const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** The first page of each role (stage2-roles.md, rule 1): its own main work. */
-export const MAIN_LABEL: Record<Role, string> = { superchief: "Реєстрація", chief: "Розписати", user: "Мої документи", admin: "Документи" };
+export const MAIN_LABEL: Record<Role, string> = { superchief: "Робочий стіл", chief: "Робочий стіл", user: "Робочий стіл", admin: "Реєстр" };
 
 /** At most seven buttons: the first, the last, the current with its neighbours, «…» between. */
 export function pageWindow(current: number, pages: number): (number | "…")[] {
@@ -84,12 +84,31 @@ export function pageWindow(current: number, pages: number): (number | "…")[] {
 export const dueOf = (d: Doc) => d.dept_deadline ?? d.super_deadline;
 /** Overdue: past the deadline and not yet handed in for review. */
 export const lateDoc = (d: Doc) => d.state !== "review" && daysLeft(dueOf(d)) < 0;
-/** Day colours (rule 7): red — something overdue; yellow — without executor; dot — urgent. */
-export function dayMarks(docs: Doc[]): Record<"late" | "wait" | "urgent", string[]> {
-  const days = (keep: (d: Doc) => boolean) => [...new Set(docs.filter(keep).map(dueOf))];
-  return { late: days(lateDoc), wait: days((d) => d.state === "unassigned"), urgent: days((d) => d.urgent) };
+/** «Сьогодні», «Завтра» or the date. */
+export const nearDay = (iso: string) => ({ 0: "Сьогодні", 1: "Завтра" })[daysLeft(iso)] ?? dmy(iso);
+/** Who has the document now: whose turn it is. */
+export function holder(d: Doc): string {
+  if (d.state === "unassigned") return d.addressees.map((p) => p.name).join(", ") || "—";
+  if (d.state === "work") return d.executor?.name ?? "—";
+  if (d.state === "review") return d.chief?.name ?? "суперначальник";
+  return "—";
 }
-
+export type Look = "wait" | "late" | "review" | "work" | "closed" | "made";
+/** What the row shows (stage1-shell.md, rule 1): red only for прострочено, yellow only for «без виконавця». */
+export function look(d: Doc): { kind: Look; label: string; order: number } {
+  if (d.state === "prepared") return { kind: "made", label: "Підготовлено", order: 5 };
+  if (d.state === "closed") return { kind: "closed", label: "Закрито", order: 6 };
+  if (d.state === "review") return { kind: "review", label: "На перевірці", order: 3 };
+  if (d.state === "unassigned") return { kind: "wait", label: "Без виконавця", order: 1 };
+  return lateDoc(d) ? { kind: "late", label: "Прострочено", order: 2 } : { kind: "work", label: "В роботі", order: 4 };
+}
+/** An open urgent one goes before everything (stages4-7.md, rule 2). */
+export const lookOrder = (d: Doc) => (d.urgent && d.state !== "closed" ? 0 : look(d).order);
+/** «121 документ», «5 документів». */
+export const documentsCount = (n: number) => {
+  const form = new Intl.PluralRules("uk").select(n);
+  return `${n} ${form === "one" ? "документ" : form === "few" ? "документи" : "документів"}`;
+};
 export type Period = "week" | "month" | "quarter" | "year";
 /** «Статистика» (rule 9): the calendar week, month, quarter or year that holds ``today``. */
 export function periodOf(kind: Period, today: string): [string, string] {
@@ -102,3 +121,8 @@ export function periodOf(kind: Period, today: string): [string, string] {
   const first = Math.floor(d.getMonth() / months) * months;
   return [isoOf(new Date(d.getFullYear(), first, 1)), isoOf(new Date(d.getFullYear(), first + months, 0))];
 }
+
+const long = new Intl.DateTimeFormat("uk-UA", { weekday: "long", day: "numeric", month: "long" });
+/** «середа, 30 грудня». */
+export const longDay = (iso: string) => long.format(dateOf(iso));
+export const longToday = () => longDay(todayIso());

@@ -310,6 +310,23 @@ class Accounts:
         ).first()
         return LastChange(row[0], row[1], row[2], float(row[3])) if row else None
 
+    def history(self, object: str) -> list[tuple[datetime, str, AuditEvent]]:
+        """The journal of one thing, newest first; the same person's saves in a row are one line."""
+        rows = self.session.execute(
+            select(AuditRow, UserRow)
+            .outerjoin(UserRow, UserRow.id == AuditRow.user_id)
+            .where(AuditRow.object == object)
+            .order_by(AuditRow.id.desc())
+        )
+        out: list[tuple[datetime, str, AuditEvent]] = []
+        for row, user in rows:
+            name = short_name(user.last_name, user.first_name, user.login) if user else row.login
+            event = AuditEvent(row.action, row.login, details=row.details, user_id=row.user_id)
+            if out and (out[-1][1], out[-1][2]) == (name, event):
+                continue
+            out.append((row.at, name, event))
+        return out
+
     def failed_logins_since(self, login: str, since: datetime) -> int:
         """Failed attempts not older than ``since`` and after the last fresh start:
         a successful login, or an admin who set a new password or unblocked the user
