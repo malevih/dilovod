@@ -1,5 +1,6 @@
 // Small pieces shared by every page; they look exactly like the agreed mockup.
 import { useCallback, useEffect, useId, useRef, useState, type HTMLAttributes, type ReactNode } from "react";
+import { pageWindow } from "../lib";
 
 /* --- icons (inline SVG: offline, no icon font) ------------------------------------ */
 
@@ -367,50 +368,57 @@ export function compare(a: string | number, b: string | number): number {
 
 /* --- pagination: from 20, with 20 / 50 / 100 (agreed 24.10) -------------------------- */
 
+const PAGE_SIZES = [20, 50, 100] as const;
+const PAGE_KEY = "dilovod.page-size";
+
+/** Pages of a long list: «1–20 з 134», ‹ 1 … 4 5 6 … 25 ›, and 20 · 50 · 100 rows, remembered. */
 export function usePages<T>(rows: T[]) {
-  const [size, setSize] = useState(20);
+  const [size, setSizeState] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem(PAGE_KEY));
+      return (PAGE_SIZES as readonly number[]).includes(saved) ? saved : 20;
+    } catch {
+      return 20; // private mode: not remembered
+    }
+  });
   const [page, setPage] = useState(0);
+  const setSize = (n: number) => {
+    setSizeState(n);
+    setPage(0);
+    try {
+      localStorage.setItem(PAGE_KEY, String(n));
+    } catch {
+      // private mode: just not remembered
+    }
+  };
   const pages = Math.max(1, Math.ceil(rows.length / size));
   const current = Math.min(page, pages - 1);
   const shown = rows.slice(current * size, current * size + size);
   const footer = (
     <>
-      <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        Показувати по
-        <select
-          className="sel"
-          aria-label="Рядків на сторінці"
-          value={size}
-          onChange={(e) => {
-            setSize(Number(e.target.value));
-            setPage(0);
-          }}
-        >
-          <option value={20}>20</option>
-          <option value={50}>50</option>
-          <option value={100}>100</option>
-        </select>
-      </label>
-      <span className="num">
-        {rows.length
-          ? `${current * size + 1}–${current * size + shown.length} з ${rows.length}`
-          : "0 з 0"}
-      </span>
+      <span className="num pager-count">{rows.length ? `${current * size + 1}–${current * size + shown.length} з ${rows.length}` : "0 з 0"}</span>
       {pages > 1 && (
-        <div style={{ display: "flex", gap: 6 }}>
+        <nav className="pager" aria-label="Сторінки">
           <button className="pg" disabled={current === 0} onClick={() => setPage(current - 1)} aria-label="Попередня сторінка">
             ‹
           </button>
-          {Array.from({ length: pages }, (_, i) => (
-            <button key={i} className={i === current ? "pg on" : "pg"} onClick={() => setPage(i)} aria-current={i === current ? "page" : undefined}>
-              {i + 1}
-            </button>
-          ))}
+          {pageWindow(current, pages).map((i, k) =>
+            i === "…" ? (
+              <span key={`gap${k}`} className="pg-gap" aria-hidden="true">
+                …
+              </span>
+            ) : (
+              <button key={i} className={i === current ? "pg on" : "pg"} onClick={() => setPage(i)} aria-current={i === current ? "page" : undefined} aria-label={`Сторінка ${i + 1}`}>
+                {i + 1}
+              </button>
+            ),
+          )}
           <button className="pg" disabled={current === pages - 1} onClick={() => setPage(current + 1)} aria-label="Наступна сторінка">
             ›
           </button>
-        </div>
+        </nav>
       )}
+      <Seg label="Рядків на сторінці" value={String(size)} onChange={(v) => setSize(Number(v))} options={PAGE_SIZES.map((n) => ({ value: String(n), label: String(n) }))} />
     </>
   );
   const reset = useCallback(() => setPage(0), []);
