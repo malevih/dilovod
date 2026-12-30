@@ -9,12 +9,16 @@ from __future__ import annotations
 import os
 from collections.abc import Iterator
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import Engine, create_engine, make_url, text
 from sqlalchemy.orm import Session, sessionmaker
+
+if TYPE_CHECKING:
+    from office import Office  # tests/api/office.py
 
 ALEMBIC_INI = Path(__file__).parents[1] / "alembic.ini"
 
@@ -102,3 +106,40 @@ def committing_sessions(engine: Engine) -> Iterator[sessionmaker[Session]]:
             "dictionary_items, documents, document_addressees, cases, filings"
         )
         connection.execute(text(f"TRUNCATE {tables} CASCADE"))
+
+
+# --- the office of docs/contracts/prepared-and-cases.md: real people signed in, the довідники
+# filled (tests/api/office.py); here, not in tests/api/conftest.py: one conftest name for mypy
+
+
+@pytest.fixture
+def office(committing_sessions: sessionmaker[Session]) -> Iterator[Office]:
+    # imported here: tests/api is on the path only for the tests there, and the app only after
+    # the fast password hashing above is in place
+    from fastapi.testclient import TestClient
+    from office import PASSWORD, PEOPLE, Office
+
+    from dilovod.api.app import create_app
+    from dilovod.api.settings import Settings
+    from dilovod.application.auth import Auth
+    from dilovod.domain.audit import SYSTEM
+
+    auth = Auth(committing_sessions)
+    settings = Settings(database_url=os.environ["TEST_DATABASE_URL"], secure_cookies=False)
+    app = create_app(settings)
+    clients, ids = {}, {}
+    for login, (role, last_name) in PEOPLE.items():
+        auth.create_user(login, PASSWORD, SYSTEM, role, last_name, "А")
+        client = TestClient(app)
+        signed_in = client.post("/api/login", json={"login": login, "password": PASSWORD})
+        clients[login], ids[login] = client, signed_in.json()["id"]
+    items = {}
+    for kind, name in (
+        ("resolution", "До виконання"),
+        ("result", "Створено документ"),
+        ("result", "Відпрацьовано"),
+        ("classification", "ДСК"),
+    ):
+        made = clients["honchar"].post("/api/dictionaries", json={"kind": kind, "name": name})
+        items[name] = made.json()["id"]
+    yield Office(clients, ids, items)
