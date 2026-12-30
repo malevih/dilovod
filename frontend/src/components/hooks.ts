@@ -38,3 +38,34 @@ export function useAction() {
   }, []);
   return { busy, error, run, setError };
 }
+
+/** Saves when one leaves a field (stage2-roles.md, rules 6–7): only what differs from the last
+ *  saved values, so leaving an untouched field sends nothing. Saves go one after another, in
+ *  order: leaving two fields quickly loses neither. */
+export function useAutosave<T>(values: T, save: (values: T) => Promise<unknown>) {
+  const saved = useRef(JSON.stringify(values));
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const [error, setError] = useState("");
+  const commit = useCallback(
+    (next: T = values) => {
+      const text = JSON.stringify(next);
+      if (text === saved.current) return queue.current;
+      saved.current = text;
+      queue.current = queue.current
+        .then(() => save(next))
+        .then(
+          () => setError(""),
+          (e) => {
+            saved.current = ""; // not saved: the next leave tries again
+            setError(message(e));
+          },
+        );
+      return queue.current;
+    },
+    [values, save],
+  );
+  const reset = useCallback((v: T) => void (saved.current = JSON.stringify(v)), []);
+  // read while rendering on purpose: the dialog asks before closing only while something is unsaved
+  const unsaved = JSON.stringify(values) !== saved.current;
+  return { commit, reset, error, unsaved };
+}

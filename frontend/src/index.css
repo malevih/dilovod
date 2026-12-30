@@ -757,3 +757,21 @@ a.irow:hover { background: var(--panel-2); transition: none; }
 .seg2 button { position: relative; height: 32px; padding: 0 14px; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 500; color: var(--ink-2); cursor: pointer; }
 .seg2 button.on { color: var(--ink); font-weight: 600; }
 .overlay.center { align-items: center; }
+
+/* stage 2: a page per role (stage2-roles.md) */
+.register { padding: 18px 20px; }
+.register-row { display: grid; grid-template-columns: 130px 170px 220px minmax(0, 1fr) 170px auto; gap: 10px; align-items: end; }
+.register-row .btn1 { height: 44px; }
+.tbl tbody tr.row-in td { animation: row-in var(--t-slow) var(--ease); }
+.tbl tbody tr.row-in td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.assign-list { display: flex; flex-direction: column; gap: 12px; }
+.assign-card { background: var(--panel); border: 1px solid var(--wait); border-left: 4px solid var(--wait); padding: 14px 18px; display: flex; flex-direction: column; gap: 12px; animation: rise var(--t) var(--ease); }
+.assign-card header { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.assign-card header .docno { font-size: 16px; }
+.assign-people { display: flex; flex-wrap: wrap; gap: 6px; }
+.assign-people button { height: 40px; padding: 0 12px; border: 1px solid var(--line-strong); background: var(--panel); font: inherit; font-size: 14px; color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; gap: 10px; transition: border-color var(--t-fast) ease, background-color var(--t-fast) ease; }
+.assign-people button:hover { border-color: var(--ink); background: var(--hover); }
+.assign-people button span { font-family: var(--mono); font-size: 13px; color: var(--ink-3); }
+.assign-people button.self { border-style: dashed; }
+.assign-confirm { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; animation: fade var(--t-fast) var(--ease); }
+.assign-confirm .field { min-width: 200px; }

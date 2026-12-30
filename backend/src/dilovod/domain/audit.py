@@ -54,6 +54,7 @@ class AuditAction(StrEnum):
     CASE_CHANGED = "case_changed"  # another відповідальний
     DOCUMENT_FILED = "document_filed"  # put in a справа
     FILING_CHANGED = "filing_changed"  # том, аркуші, місцезнаходження
+    DOCUMENT_UNDONE = "document_undone"  # «Скасувати» (stage2-roles.md, rules 9–13)
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +66,7 @@ class AuditEvent:
     object: str = ""  # "user:12", "proposal:3"
     details: str = ""  # short, human
     user_id: int | None = None
+    before: str = ""  # what «Скасувати» restores: JSON, only for the actions it can undo
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,9 +80,11 @@ class Actor:
     is_admin: bool = False
     role: Role = Role.USER
 
-    def event(self, action: AuditAction, object: str = "", details: str = "") -> AuditEvent:
+    def event(
+        self, action: AuditAction, object: str = "", details: str = "", before: str = ""
+    ) -> AuditEvent:
         return AuditEvent(
-            action, self.login, self.ip, self.user_agent, object, details, self.user_id
+            action, self.login, self.ip, self.user_agent, object, details, self.user_id, before
         )
 
 

@@ -149,6 +149,8 @@ class AuditRow(Base):
     action: Mapped[AuditAction] = mapped_column(_enum(AuditAction, "action", length=32))
     object: Mapped[str] = mapped_column(String(64), default="")
     details: Mapped[str] = mapped_column(Text, default="")
+    # the state before the action, for «Скасувати» (stage2-roles.md, rule 10); "" for the rest
+    before: Mapped[str] = mapped_column(Text, default="", server_default="")
 
 
 class ErrorEventRow(Base):

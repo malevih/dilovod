@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
 from dilovod.domain.audit import Actor, Role
-from dilovod.domain.cases import Case, Filing
+from dilovod.domain.cases import Case, Filing, Location
 from dilovod.domain.errors import InputError
 from dilovod.infrastructure.db.documents import _person
 from dilovod.infrastructure.db.models import CaseRow, DocumentRow, FilingRow, UserRow
@@ -102,6 +104,21 @@ class Cases:
         )
         return {case_id: count for case_id, count in rows}
 
+    def unfile(self, document_id: int) -> None:
+        """«Скасувати» of the first filing: the document is in no справа again."""
+        if row := self.session.get(FilingRow, document_id):
+            self.session.delete(row)
+            self.session.flush()
+
+    def drop_if_empty(self, case_id: int) -> None:
+        """«Скасувати» of a filing that started the справа takes the empty справа away too."""
+        has = self.session.scalar(
+            select(FilingRow.document_id).where(FilingRow.case_id == case_id).limit(1)
+        )
+        if has is None and (row := self.session.get(CaseRow, case_id)):
+            self.session.delete(row)
+            self.session.flush()
+
     def put(self, filing: Filing) -> None:
         row = self.session.get(FilingRow, filing.document_id)
         if row is None:
@@ -114,6 +131,31 @@ class Cases:
         row.sheets = filing.sheets
         row.location = filing.location
         self.session.flush()
+
+
+def filing_snapshot(filing: Filing | None) -> dict[str, object] | None:
+    if filing is None:
+        return None
+    return {
+        "case_id": filing.case_id,
+        "added_by": filing.added_by,
+        "added_at": filing.added_at.isoformat(),
+        "volume": filing.volume,
+        "sheets": filing.sheets,
+        "location": filing.location.value,
+    }
+
+
+def filing_from(document_id: int, snap: dict[str, object]) -> Filing:
+    return Filing(
+        document_id,
+        int(str(snap["case_id"])),
+        int(str(snap["added_by"])),
+        datetime.fromisoformat(str(snap["added_at"])),
+        None if snap["volume"] is None else int(str(snap["volume"])),
+        str(snap["sheets"]),
+        Location(str(snap["location"])),
+    )
 
 
 def _case(row: CaseRow) -> Case:

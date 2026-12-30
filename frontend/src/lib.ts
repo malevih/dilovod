@@ -66,3 +66,6 @@ export const docNo = (number: string) => `№ ${number}`;
 
 /** What went wrong, in the words the server or the browser gave. */
 export const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** The first page of each role (stage2-roles.md, rule 1): its own main work. */
+export const MAIN_LABEL: Record<Role, string> = { superchief: "Реєстрація", chief: "Розписати", user: "Мої документи", admin: "Документи" };

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
@@ -14,7 +15,7 @@ from dilovod.domain.cases import Case, Filing, Location
 from dilovod.domain.dictionaries import Kind
 from dilovod.domain.errors import InputError
 from dilovod.infrastructure.db.accounts import Accounts
-from dilovod.infrastructure.db.cases import Cases
+from dilovod.infrastructure.db.cases import Cases, filing_snapshot
 from dilovod.infrastructure.db.dictionaries import Dictionaries
 from dilovod.infrastructure.db.documents import Documents
 from dilovod.infrastructure.db.session import NotFoundError, transaction
@@ -75,6 +76,7 @@ class CaseBook:
                 raise NotFoundError(f"document {document_id}")
             current = cases.filing(document_id, lock=True)
             accounts = Accounts(session)
+            started: int | None = None
             if case_id is None:
                 me = documents.person(actor.user_id or 0)
                 if me is None:
@@ -87,6 +89,7 @@ class CaseBook:
                 else:
                     rules.file(document, actor, case, current, datetime.now(UTC))  # may refuse
                     case = cases.add(case)
+                    started = case.id
                     accounts.record(
                         actor.event(
                             AuditAction.CASE_CREATED,
@@ -104,6 +107,7 @@ class CaseBook:
                         AuditAction.DOCUMENT_FILED,
                         f"document:{document_id}",
                         f"№ {document.number} → справа № {case.number}",
+                        json.dumps({"filing": filing_snapshot(current), "case_started": started}),
                     )
                 )
             return filing
@@ -126,7 +130,12 @@ class CaseBook:
                     f"аркуші {after.sheets or '—'}, {after.location.label.lower()}"
                 )
                 Accounts(session).record(
-                    actor.event(AuditAction.FILING_CHANGED, f"document:{document_id}", words)
+                    actor.event(
+                        AuditAction.FILING_CHANGED,
+                        f"document:{document_id}",
+                        words,
+                        json.dumps({"filing": filing_snapshot(before)}),
+                    )
                 )
             return after
 

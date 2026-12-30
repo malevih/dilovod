@@ -6,13 +6,15 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from dilovod.api.deps import CurrentActor
 from dilovod.api.documents import DocumentOut, Id, PersonOut
 from dilovod.application.cases import CaseBook, CaseView
 from dilovod.application.documents import DocumentFlow
+from dilovod.application.undo import Undo
+from dilovod.domain.audit import AuditAction
 from dilovod.domain.cases import Location
 from dilovod.domain.documents import Fields
 
@@ -224,3 +226,19 @@ class FilingIn(BaseModel):
 @router.put("/api/documents/{document_id}/filing", status_code=204)
 def fill_filing(document_id: Id, body: FilingIn, actor: CurrentActor, request: Request) -> None:
     _book(request).fill(document_id, actor, body.volume, body.sheets, body.location)
+
+
+class UndoIn(BaseModel):
+    action: AuditAction  # the action the toast offers to undo: a later one is not undone by it
+
+
+@router.post("/api/documents/{document_id}/undo", response_model=None)
+def undo(
+    document_id: Id, body: UndoIn, actor: CurrentActor, request: Request
+) -> DocumentOut | Response:
+    """«Скасувати» (stage2-roles.md, rules 9–13); 204: the undone one was the registration."""
+    undo_: Undo = request.app.state.undo
+    document = undo_.last(document_id, actor, body.action)
+    if document is None:
+        return Response(status_code=204)
+    return DocumentOut.of(document, _book(request).filings_of([document_id]).get(document_id))

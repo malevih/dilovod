@@ -90,6 +90,8 @@ export type UserRow = {
 export type Person = { id: number; name: string };
 export type PersonPick = Person & { role: Role };
 export type DocState = "unassigned" | "work" | "review" | "closed" | "prepared";
+/** The actions «Скасувати» undoes (backend application/documents.py UNDOABLE). */
+export type UndoAction = "document_registered" | "document_assigned" | "document_completed" | "document_approved" | "document_returned" | "document_filed" | "filing_changed";
 export type Location = "in_case" | "withdrawn" | "transferred" | "destroyed";
 export type Filing = {
   case_id: number;
@@ -291,6 +293,8 @@ export const api = {
     request<Doc>(`/api/documents/${id}/case`, { ...json(body), method: "PUT" }),
   fillFiling: (id: number, volume: number | null, sheets: string, location: Location) =>
     request<void>(`/api/documents/${id}/filing`, { ...json({ volume, sheets, location }), method: "PUT" }),
+  /** «Скасувати» (stage2-roles.md): null — the undone action was the registration, the document is gone. */
+  undo: (id: number, action: UndoAction) => request<Doc | undefined>(`/api/documents/${id}/undo`, json({ action })).then((d) => d ?? null),
   cases: () => request<CaseRow[]>("/api/cases"),
   caseChoices: () => request<{ id: number; number: string; title: string }[]>("/api/cases/choices"),
   caseCard: (id: number) => request<CaseCard>(`/api/cases/${id}`),
