@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { maskDmy, parseDmy } from "../lib";
 import { DataTable } from "./DataTable";
 import { DateField, NumberField, TextField } from "./form";
-import { useAction, useForm } from "./hooks";
+import { useAction, useAutosave, useForm } from "./hooks";
 import { Modal } from "./ui";
 
 afterEach(cleanup);
@@ -276,5 +276,36 @@ describe("rule 15: Ctrl+Enter saves the form, Esc closes", () => {
     await userEvent.keyboard("{Escape}");
     expect(inner).toHaveBeenCalledOnce();
     expect(outer).not.toHaveBeenCalled();
+  });
+});
+
+describe("stage 2, rules 6–7: a field is saved when one leaves it", () => {
+  it("leaving an untouched field sends nothing; two quick leaves send both, in order", async () => {
+    const sent: string[] = [];
+    let release = () => undefined as void;
+    const save = vi.fn((v: { a: string; b: string }) => {
+      sent.push(`${v.a}|${v.b}`);
+      return sent.length === 1 ? new Promise<void>((r) => (release = r)) : Promise.resolve();
+    });
+    function Card() {
+      const form = useForm({ a: "", b: "" });
+      const auto = useAutosave(form.values, save);
+      return (
+        <>
+          <input aria-label="A" value={form.values.a} onChange={(e) => form.set("a", e.target.value)} onBlur={() => auto.commit()} />
+          <input aria-label="B" value={form.values.b} onChange={(e) => form.set("b", e.target.value)} onBlur={() => auto.commit()} />
+          <button>out</button>
+        </>
+      );
+    }
+    render(<Card />);
+    await userEvent.click(screen.getByLabelText("A"));
+    await userEvent.click(screen.getByText("out"));
+    expect(save).not.toHaveBeenCalled();
+    await userEvent.type(screen.getByLabelText("A"), "1");
+    await userEvent.type(screen.getByLabelText("B"), "2"); // leaving A while nothing is in flight yet
+    await userEvent.click(screen.getByText("out")); // leaving B while A's save is still in flight
+    await act(async () => release());
+    expect(sent).toEqual(["1|", "1|2"]);
   });
 });

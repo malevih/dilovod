@@ -14,6 +14,8 @@ import AuditPage from "./pages/AuditPage";
 import DictionariesPage from "./pages/DictionariesPage";
 import ErrorsPage from "./pages/ErrorsPage";
 import WorkPage from "./pages/WorkPage";
+import { MAIN_LABEL } from "./lib";
+import { UndoProvider } from "./components/Undo";
 import HelpPage from "./pages/HelpPage";
 import LoginPage from "./pages/LoginPage";
 import ProposalsPage from "./pages/ProposalsPage";
@@ -69,6 +71,7 @@ export default function App() {
 
   return (
     <LiveProvider>
+    <UndoProvider>
     <div className="shell">
       <Header
         user={user}
@@ -83,7 +86,9 @@ export default function App() {
         <FocusOnRoute />
         <ErrorBoundary resetKey={location.pathname}>
         <Routes>
-          <Route path="/" element={<WorkPage user={user} />} />
+          <Route path="/" element={<WorkPage key="main" user={user} view="main" />} />
+          <Route path="/dokumenty" element={<WorkPage key="docs" user={user} view="docs" />} />
+          <Route path="/spravy" element={<WorkPage key="cases" user={user} view="cases" />} />
           <Route path="/maket" element={<Navigate to="/" replace />} />
           <Route path="/seansy" element={<SessionsPage me={user} />} />
           {/* 1.7.0: «Адміністрування» — the admin's pages as tabs; the old addresses lead there */}
@@ -105,6 +110,7 @@ export default function App() {
       </main>
       {expired && <SessionExpired onLogin={loginAgain} />}
     </div>
+    </UndoProvider>
     </LiveProvider>
   );
 }
@@ -178,9 +184,12 @@ function Header({ user, onLogout, onProfile }: { user: User; onLogout: () => voi
         <b>Діловод</b>
       </NavLink>
       <nav className="nav" aria-label="Розділи">
+        {/* a page per role (stage2-roles.md, rule 1): the first one is the role's own work */}
         <NavLink to="/" end>
-          Документи
+          {MAIN_LABEL[user.role]}
         </NavLink>
+        {user.role !== "admin" && user.role !== "user" && <NavLink to="/dokumenty">Документи</NavLink>}
+        {user.role !== "admin" && <NavLink to="/spravy">Справи</NavLink>}
         {user.role === "admin" && (
           <NavLink to="/admin" className={({ isActive }) => (isActive || pathname.startsWith("/admin/") ? "active" : "")}>
             Адміністрування
