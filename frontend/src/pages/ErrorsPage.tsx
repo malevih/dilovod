@@ -99,7 +99,7 @@ export default function ErrorsPage() {
         </p>
         {error && <div className="alert err" role="alert"><b>!</b><span>{error}</span></div>}
         {!rows && !error && <Loading />}
-        {rows && !rows.length && <Empty icon="check" tone="green" title="Помилок немає" text="Програма поки що працює без збоїв." />}
+        {rows && !rows.length && <Empty icon="check" title="Помилок немає" text="Програма поки що працює без збоїв." />}
         {rows && rows.length > 0 && (
           <>
             <div style={{ display: "flex", alignItems: "center", gap: 12 }}>

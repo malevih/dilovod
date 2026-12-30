@@ -1,5 +1,5 @@
 // Small pieces shared by every page; they look exactly like the agreed mockup.
-import { useCallback, useEffect, useId, useRef, useState, type HTMLAttributes, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { pageWindow } from "../lib";
 
 /* --- icons (inline SVG: offline, no icon font) ------------------------------------ */
@@ -251,21 +251,6 @@ export function ClearButton({ label, onClick }: { label: string; onClick: () => 
     <button type="button" className="clear" aria-label={label} onClick={onClick}>
       <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" stroke="currentColor" strokeWidth="1.6">
         <path d="M1 1l8 8M9 1 1 9" />
-      </svg>
-    </button>
-  );
-}
-
-export function TrashButton({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <button type="button" className="trash" aria-label={label} title="Прибрати файл" onClick={onClick}>
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <g className="lid">
-          <path d="M3 6h18" />
-          <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
-        </g>
-        <path d="M5 6l1 14a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-14" />
-        <path d="M10 11v6M14 11v6" />
       </svg>
     </button>
   );
@@ -576,136 +561,18 @@ export function Toast({ text, action, onAction, onDone }: { text: string; action
   );
 }
 
-/* --- drop zone ----------------------------------------------------------------------- */
+/* --- an empty list: what it is and what to do next ------------------------------------ */
 
-export function DropZone({
-  onFiles,
-  big = false,
-  title,
-  hint,
-  accept = ".docx,.doc",
-}: {
-  onFiles: (files: File[]) => void;
-  big?: boolean;
-  title: string;
-  hint: string;
-  accept?: string;
-}) {
-  const input = useRef<HTMLInputElement>(null);
-  const [over, setOver] = useState(false);
-  return (
-    <div
-      className={`drop${big ? " big" : ""}${over ? " over" : ""}`}
-      role="button"
-      tabIndex={0}
-      onClick={() => input.current?.click()}
-      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && input.current?.click()}
-      onDragOver={(e) => {
-        e.preventDefault();
-        setOver(true);
-      }}
-      onDragLeave={() => setOver(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        setOver(false);
-        onFiles(Array.from(e.dataTransfer.files));
-      }}
-    >
-      <span className="drop-icon">
-        <Icon name="upload" size={26} width={1.8} />
-      </span>
-      <span style={{ flex: big ? undefined : 1 }}>
-        <span style={{ display: "block", fontSize: big ? 16 : 15, fontWeight: 600 }}>{title}</span>
-        <span style={{ display: "block", fontSize: 13, color: "var(--muted)", marginTop: 4 }}>{hint}</span>
-      </span>
-      {!big && <span className="btn1" style={{ pointerEvents: "none" }}>Вибрати файли</span>}
-      <input
-        ref={input}
-        type="file"
-        multiple
-        accept={accept}
-        hidden
-        onChange={(e) => {
-          onFiles(Array.from(e.target.files ?? []));
-          e.target.value = "";
-        }}
-      />
-    </div>
-  );
-}
-
-export function Empty({ icon, tone = "blue", title, text, children }: { icon: IconName; tone?: "blue" | "grey" | "green"; title: string; text: ReactNode; children?: ReactNode }) {
-  const colors = { blue: ["var(--blue-bg)", "var(--blue)"], grey: ["var(--line-2)", "var(--muted)"], green: ["var(--ok-bg)", "var(--ok-fill)"] }[tone];
+export function Empty({ icon, title, text, children }: { icon: IconName; title: string; text: ReactNode; children?: ReactNode }) {
   return (
     <div className="empty">
-      <span className="empty-icon" style={{ background: colors[0], color: colors[1] }}>
+      <span className="empty-icon">
         <Icon name={icon} size={30} width={1.8} />
       </span>
       <h3>{title}</h3>
       <p>{text}</p>
       {children}
     </div>
-  );
-}
-
-/* --- a card that folds (1.4.2) ---------------------------------------------------------- */
-
-const FOLD_KEY = "dilovod.fold.";
-
-/** Folded or not, as the person left it in this browser; ``open`` until he chooses. */
-export function useFolded(id: string, open = true): [boolean, (v: boolean) => void] {
-  const [shown, setShown] = useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem(FOLD_KEY + id);
-      return saved === null ? open : saved === "1";
-    } catch {
-      return open;
-    }
-  });
-  const set = (v: boolean) => {
-    setShown(v);
-    try {
-      localStorage.setItem(FOLD_KEY + id, v ? "1" : "0");
-    } catch {
-      // private mode: remembered until the page closes
-    }
-  };
-  return [shown, set];
-}
-
-/** The title is the button that folds the card; ``actions`` (a «+ Додати») stay on the right. */
-export function FoldCard({
-  id,
-  title,
-  count,
-  open = true,
-  actions,
-  children,
-  ...rest
-}: {
-  id: string;
-  title: string;
-  count?: number;
-  open?: boolean;
-  actions?: ReactNode;
-  children: ReactNode;
-} & Omit<HTMLAttributes<HTMLElement>, "title" | "id">) {
-  const [shown, setShown] = useFolded(id, open);
-  return (
-    <section {...rest} className="card" style={{ padding: 16, display: "flex", flexDirection: "column", gap: shown ? 8 : 0, ...rest.style }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <button type="button" className="fold" aria-expanded={shown} onClick={() => setShown(!shown)}>
-          <span className={shown ? "fold-mark open" : "fold-mark"} aria-hidden="true">
-            <Icon name="chevron" size={14} />
-          </span>
-          <h2 style={{ margin: 0, fontSize: 14, fontWeight: 600 }}>{title}</h2>
-          {count !== undefined && count > 0 && <span className="muted" style={{ fontSize: 12, fontWeight: 400 }}>{count}</span>}
-        </button>
-        <span className="spacer" />
-        {actions}
-      </div>
-      {shown && children}
-    </section>
   );
 }
 

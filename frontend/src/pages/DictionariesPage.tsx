@@ -86,7 +86,7 @@ export default function DictionariesPage() {
                 Додати
               </button>
             </form>
-            {shown.length === 0 && <Empty icon="list" tone="grey" title={needle ? "Нічого не знайдено" : "Довідник порожній"} text={needle ? "Змініть пошук." : "Додайте перше значення вище."} />}
+            {shown.length === 0 && <Empty icon="list" title={needle ? "Нічого не знайдено" : "Довідник порожній"} text={needle ? "Змініть пошук." : "Додайте перше значення вище."} />}
             {shown.map((i) => (
               <div className="prop" key={i.id} style={{ alignItems: "center", opacity: i.active ? 1 : 0.55 }}>
                 {editing?.id === i.id ? (

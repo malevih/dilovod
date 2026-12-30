@@ -71,7 +71,7 @@ export default function ProposalsPage() {
         )}
         {!rows && !error && <Loading />}
         {rows && rows.length === 0 && (
-          <Empty icon="bulb" tone="grey" title="Пропозицій ще немає" text="Їх надсилають кнопкою «Пропозиції» в меню." />
+          <Empty icon="bulb" title="Пропозицій ще немає" text="Їх надсилають кнопкою «Пропозиції» в меню." />
         )}
         {rows && rows.length > 0 && (
           <section className="card" style={{ overflow: "hidden" }}>
