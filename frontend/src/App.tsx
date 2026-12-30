@@ -15,6 +15,8 @@ import DictionariesPage from "./pages/DictionariesPage";
 import ErrorsPage from "./pages/ErrorsPage";
 import WorkPage from "./pages/WorkPage";
 import { MAIN_LABEL } from "./lib";
+import StatsPage from "./pages/StatsPage";
+import ReconcilePage from "./pages/ReconcilePage";
 import { UndoProvider } from "./components/Undo";
 import HelpPage from "./pages/HelpPage";
 import LoginPage from "./pages/LoginPage";
@@ -89,6 +91,9 @@ export default function App() {
           <Route path="/" element={<WorkPage key="main" user={user} view="main" />} />
           <Route path="/dokumenty" element={<WorkPage key="docs" user={user} view="docs" />} />
           <Route path="/spravy" element={<WorkPage key="cases" user={user} view="cases" />} />
+          <Route path="/kalendar" element={user.role === "admin" ? <Navigate to="/" replace /> : <WorkPage key="calendar" user={user} view="calendar" />} />
+          <Route path="/statystyka" element={user.role === "superchief" || user.role === "chief" ? <StatsPage /> : <Navigate to="/" replace />} />
+          <Route path="/zvirka" element={user.reconcile ? <ReconcilePage /> : <Navigate to="/" replace />} />
           <Route path="/maket" element={<Navigate to="/" replace />} />
           <Route path="/seansy" element={<SessionsPage me={user} />} />
           {/* 1.7.0: «Адміністрування» — the admin's pages as tabs; the old addresses lead there */}
@@ -190,6 +195,9 @@ function Header({ user, onLogout, onProfile }: { user: User; onLogout: () => voi
         </NavLink>
         {user.role !== "admin" && user.role !== "user" && <NavLink to="/dokumenty">Документи</NavLink>}
         {user.role !== "admin" && <NavLink to="/spravy">Справи</NavLink>}
+        {user.role !== "admin" && <NavLink to="/kalendar">Календар</NavLink>}
+        {(user.role === "superchief" || user.role === "chief") && <NavLink to="/statystyka">Статистика</NavLink>}
+        {user.reconcile && <NavLink to="/zvirka">Звірка</NavLink>}
         {user.role === "admin" && (
           <NavLink to="/admin" className={({ isActive }) => (isActive || pathname.startsWith("/admin/") ? "active" : "")}>
             Адміністрування

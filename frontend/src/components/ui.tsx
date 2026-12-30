@@ -246,6 +246,9 @@ export function Logo({ size = 30, draw = false }: { size?: number; draw?: boolea
   );
 }
 
+/** «Терміново»: black, not red — red means прострочено (stages4-7.md, rule 3). */
+export const Urgent = () => <span className="urgent">Терміново</span>;
+
 export function ClearButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <button type="button" className="clear" aria-label={label} onClick={onClick}>

@@ -6,7 +6,7 @@ from __future__ import annotations
 from io import BytesIO
 
 import openpyxl
-from office import Office
+from office import PASSWORD, Office
 
 
 def assign(o: Office, doc: int, who: str = "koval", deadline: str | None = None) -> None:
@@ -113,6 +113,10 @@ def test_reconcile_only_with_the_right_and_only_his_department(office: Office) -
         chief_id=office.ids["melnyk"],
     )
     assert office.ok("tkach", "get", "/api/me")["reconcile"] is True
+    login = office.clients["tkach"].post(
+        "/api/login", json={"login": "tkach", "password": PASSWORD}
+    )
+    assert login.json()["reconcile"] is True  # the app takes the user from the sign-in
     rows = office.ok("tkach", "get", "/api/reconcile")
     assert [r["document"]["number"] for r in rows] == ["214"]
     assert rows[0]["mark"] is None

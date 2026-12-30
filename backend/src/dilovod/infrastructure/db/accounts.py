@@ -117,7 +117,14 @@ class Accounts:
         if row is None:
             return None
         user = User(
-            row.id, row.login, row.role, row.blocked_at, row.last_name, row.first_name, row.rank
+            row.id,
+            row.login,
+            row.role,
+            row.blocked_at,
+            row.last_name,
+            row.first_name,
+            row.rank,
+            row.reconcile_all or row.reconcile_chief_id is not None,
         )
         return user, row.password_hash
 
