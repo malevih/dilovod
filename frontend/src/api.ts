@@ -83,7 +83,73 @@ export type UserRow = {
   last_login: string | null;
   blocked: boolean;
   blocked_at: string | null;
+  chief_id: number | null; // whose підлеглий (prepared-and-cases, rule 1)
 };
+
+/** Documents (docs/contracts/two-chiefs.md, prepared-and-cases.md). */
+export type Person = { id: number; name: string };
+export type PersonPick = Person & { role: Role };
+export type DocState = "unassigned" | "work" | "review" | "closed" | "prepared";
+export type Location = "in_case" | "withdrawn" | "transferred" | "destroyed";
+export type Filing = {
+  case_id: number;
+  case_number: string;
+  case_title: string;
+  responsible: Person;
+  volume: number | null; // null: «—», the відповідальний has not filled it
+  sheets: string;
+  location: Location;
+  location_label: string;
+};
+export type Doc = {
+  id: number;
+  kind: "incoming" | "prepared";
+  number: string;
+  doc_date: string;
+  super_deadline: string;
+  addressees: Person[];
+  chief: Person | null;
+  executor: Person | null;
+  dept_deadline: string | null;
+  state: DocState;
+  state_label: string;
+  classification_id: number | null;
+  summary: string;
+  copy_number: string;
+  sheets: number | null;
+  note: string;
+  done_at: string | null;
+  resolution_id: number | null;
+  result_id: number | null;
+  prepared_id: number | null;
+  filing: Filing | null;
+};
+export type DocFields = {
+  classification_id: number | null;
+  summary: string;
+  copy_number: string;
+  sheets: number | null;
+  result_id?: number | null;
+  prepared_id?: number | null;
+};
+export type CaseRow = {
+  id: number;
+  number: string;
+  title: string;
+  classification_id: number | null;
+  responsible: Person;
+  waiting: number;
+};
+export type CaseEntry = {
+  document_id: number;
+  number: string;
+  doc_date: string;
+  volume: number | null;
+  sheets: string;
+  location: Location;
+  location_label: string;
+};
+export type CaseCard = CaseRow & { entries: CaseEntry[] };
 
 /** «Активні сеанси» (1.6.2): one signed-in browser. */
 export type LoginSession = {
@@ -197,6 +263,40 @@ export const api = {
   closeSession: (sessionId: number, userId?: number) =>
     request<void>(userId ? `/api/users/${userId}/sessions/${sessionId}` : `/api/sessions/${sessionId}`, { method: "DELETE" }),
   closeOtherSessions: () => request<{ closed: number }>("/api/sessions/close-others", { method: "POST" }),
+  setUserChief: (userId: number, chief_id: number | null) =>
+    request<UserRow>(`/api/users/${userId}/chief`, { ...json({ chief_id }), method: "PUT" }),
+
+  people: () => request<PersonPick[]>("/api/people"),
+  documents: (mine = false, q = "") =>
+    request<Doc[]>(`/api/documents?${new URLSearchParams({ mine: String(mine), q })}`),
+  document: (id: number) => request<Doc>(`/api/documents/${id}`),
+  register: (body: { number: string; doc_date: string; resolution_id: number | null; super_deadline: string; addressee_ids: number[] }) =>
+    request<Doc>("/api/documents", json(body)),
+  createPrepared: (body: { number: string; doc_date: string; chief_id: number } & DocFields) =>
+    request<Doc>("/api/prepared", json(body)),
+  editPrepared: (id: number, body: { doc_date: string; chief_id: number } & DocFields) =>
+    request<Doc>(`/api/prepared/${id}`, { ...json(body), method: "PUT" }),
+  /** «Виконаю сам»: one's own id */
+  assign: (id: number, executor_id: number, dept_deadline: string | null) =>
+    request<Doc>(`/api/documents/${id}/assign`, json({ executor_id, dept_deadline })),
+  reassign: (id: number, executor_id: number, dept_deadline: string | null) =>
+    request<Doc>(`/api/documents/${id}/reassign`, json({ executor_id, dept_deadline })),
+  fill: (id: number, fields: DocFields) =>
+    request<Doc>(`/api/documents/${id}/fields`, { ...json(fields), method: "PUT" }),
+  complete: (id: number) => request<Doc>(`/api/documents/${id}/complete`, { method: "POST" }),
+  approve: (id: number) => request<Doc>(`/api/documents/${id}/approve`, { method: "POST" }),
+  sendBack: (id: number, text: string) => request<Doc>(`/api/documents/${id}/return`, json({ text })),
+  reopen: (id: number, text: string) => request<Doc>(`/api/documents/${id}/reopen`, json({ text })),
+  fileDocument: (id: number, body: { case_id?: number; number?: string; title?: string; classification_id?: number | null }) =>
+    request<Doc>(`/api/documents/${id}/case`, { ...json(body), method: "PUT" }),
+  fillFiling: (id: number, volume: number | null, sheets: string, location: Location) =>
+    request<void>(`/api/documents/${id}/filing`, { ...json({ volume, sheets, location }), method: "PUT" }),
+  cases: () => request<CaseRow[]>("/api/cases"),
+  caseChoices: () => request<{ id: number; number: string; title: string }[]>("/api/cases/choices"),
+  caseCard: (id: number) => request<CaseCard>(`/api/cases/${id}`),
+  setResponsible: (id: number, user_id: number) =>
+    request<CaseCard>(`/api/cases/${id}/responsible`, { ...json({ user_id }), method: "PUT" }),
+
   closeAllSessions: (userId: number) => request<{ closed: number }>(`/api/users/${userId}/sessions/close-all`, { method: "POST" }),
 
 };
