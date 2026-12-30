@@ -1,4 +1,4 @@
-"""docs/contracts/redesign.md: помічники, «ред.», pages, the numbers of the tabs, the bell."""
+"""docs/contracts/redesign.md: who sees what, «ред.», pages, the numbers of the tabs, the bell."""
 
 from __future__ import annotations
 
@@ -31,6 +31,11 @@ def _register(office: Office, *people: str, number: str = "214", due: int = 30, 
     return int(made["id"])
 
 
+def _chief_of(office: Office, who: str, chief: str) -> None:
+    url = f"/api/users/{office.ids[who]}/chief"
+    office.ok("honchar", "put", url, chief_id=office.ids[chief])
+
+
 def _titles(office: Office, who: str) -> list[str]:
     return [x["title"] for x in office.ok(who, "get", "/api/notifications")["lines"]]
 
@@ -40,69 +45,46 @@ def _counts(office: Office, who: str, **params: Any) -> dict[str, int]:
     return counts
 
 
-def test_1_a_helper_sees_and_fills_but_does_not_finish(office: Office) -> None:
-    doc = _register(office, "melnyk")
-    url = f"/api/documents/{doc}"
-    assert not office.sees("tkach", doc)
-    after = office.ok(
-        "melnyk",
-        "post",
-        f"{url}/assign",
-        executor_id=office.ids["koval"],
-        helper_ids=[office.ids["tkach"]],
-    )
-    assert after["executor"]["name"] == "Коваль А."
-    assert [p["name"] for p in after["helpers"]] == ["Ткач А."]
-    assert office.sees("tkach", doc)
-    assert office.numbers("tkach") == ["214"]
-    assert [d["id"] for d in office.ok("tkach", "get", "/api/desk")] == [doc]
-    office.ok("tkach", "put", f"{url}/fields", summary="Лист")
-    assert office.ask("tkach", "post", f"{url}/complete").status_code == 403
-    assert office.ask("tkach", "put", f"{url}/case", number="01-02").status_code == 403
-    assert office.ok("koval", "post", f"{url}/complete")["state"] == "review"
+def test_1_one_executor(office: Office) -> None:
+    for people in (("koval", "tkach"), ("melnyk", "koval")):
+        assert office.register(*people).status_code == 400
 
 
-def test_2_several_employees_the_first_is_the_main_one(office: Office) -> None:
-    doc = _register(office, "tkach", "koval")
-    card = office.ok("koval", "get", f"/api/documents/{doc}")
-    assert card["executor"]["name"] == "Ткач А."
-    assert [p["name"] for p in card["helpers"]] == ["Коваль А."]
-    assert office.register("melnyk", "koval").status_code == 400
+def test_2_a_chief_sees_his_department_and_nobody_elses(office: Office) -> None:
+    _chief_of(office, "koval", "melnyk")
+    direct = _register(office, "koval", number="1")  # past Мельник, but to his man
+    other = _register(office, "tkach", number="2")
+    office.prepared("koval", chief="shevchenko")
+    assert office.sees("melnyk", direct)
+    assert not office.sees("melnyk", other)
+    assert not office.sees("shevchenko", direct)
+    assert set(office.numbers("melnyk")) == {"1", "13/412"}
+    assert [d["id"] for d in office.ok("melnyk", "get", "/api/desk")] == [direct]
+    assert set(office.numbers("bondar")) == {"1", "2", "13/412"}
+    # he looks; it was not given to him to lead
+    tkach = office.ids["tkach"]
+    url = f"/api/documents/{direct}/reassign"
+    assert office.ask("melnyk", "post", url, executor_id=tkach).status_code == 403
 
 
-def test_3_who_changes_the_helpers(office: Office) -> None:
-    doc = _register(office, "melnyk")
-    url = f"/api/documents/{doc}"
-    office.ok("melnyk", "post", f"{url}/assign", executor_id=office.ids["koval"])
-    tkach, koval = office.ids["tkach"], office.ids["koval"]
-    assert office.ask("koval", "put", f"{url}/helpers", helper_ids=[tkach]).status_code == 403
-    assert office.ask("melnyk", "put", f"{url}/helpers", helper_ids=[koval]).status_code == 400
-    assert office.ok("melnyk", "put", f"{url}/helpers", helper_ids=[tkach])["helpers"]
-    # the помічник becomes the виконавець: he is not his own помічник
-    after = office.ok("melnyk", "post", f"{url}/reassign", executor_id=tkach)
-    assert (after["executor"]["id"], after["helpers"]) == (tkach, [])
-    assert not office.sees("koval", doc)
-
-
-def test_4_two_people_fill_different_fields_and_both_stay(office: Office) -> None:
-    doc = _register(office, "koval", "tkach")
+def test_3_only_the_changed_field_is_saved(office: Office) -> None:
+    doc = _register(office, "koval")
     url = f"/api/documents/{doc}/fields"
     office.ok("koval", "put", url, summary="Лист")
-    after = office.ok("tkach", "put", url, sheets=4)  # his screen still has no зміст
+    after = office.ok("koval", "put", url, sheets=4)
     assert (after["summary"], after["sheets"]) == ("Лист", 4)
     assert office.ok("koval", "put", url, sheets=None)["sheets"] is None  # emptied, not skipped
 
 
-def test_5_red_is_shown_only_when_somebody_else_changed_the_text(office: Office) -> None:
-    doc = _register(office, "koval", "tkach", summary="Запит")
+def test_4_red_is_shown_only_when_somebody_else_changed_the_text(office: Office) -> None:
+    doc = _register(office, "koval", summary="Запит")
     url = f"/api/documents/{doc}/fields"
     assert office.ok("koval", "get", f"/api/documents/{doc}")["summary_editor"] is None
     after = office.ok("koval", "put", url, summary="Запит міністерства")
     assert after["summary_editor"]["name"] == "Коваль А."
-    assert office.ok("tkach", "put", url, summary="Запит 2")["summary_editor"]["name"] == "Ткач А."
-    assert office.ok("tkach", "put", url, sheets=2)["summary_editor"]["name"] == "Ткач А."
+    assert office.ok("koval", "put", url, sheets=2)["summary_editor"]["name"] == "Коваль А."
     history = office.ok("koval", "get", f"/api/documents/{doc}/history")
-    assert [h["name"] for h in history] == ["Ткач А.", "Ткач А.", "Коваль А.", "Бондар А."]
+    assert [h["name"] for h in history] == ["Коваль А.", "Коваль А.", "Бондар А."]
     assert office.ask("shevchenko", "get", f"/api/documents/{doc}/history").status_code == 404
 
 
@@ -132,7 +114,7 @@ def test_8_every_document_is_found_past_the_old_limit(
 def test_8_the_tabs_say_what_the_lists_hold(office: Office) -> None:
     _register(office, "melnyk", number="1")
     _register(office, "koval", number="2", due=-3)
-    _register(office, "koval", "tkach", number="3", urgent=True)
+    _register(office, "tkach", number="3", urgent=True)
     done = _register(office, "koval", number="4", summary="Готове")
     office.ok("koval", "post", f"/api/documents/{done}/complete")
     office.ok("bondar", "post", f"/api/documents/{done}/approve")
@@ -161,17 +143,11 @@ def test_8_the_tabs_say_what_the_lists_hold(office: Office) -> None:
 
 
 def test_7_people_only_for_chiefs(office: Office) -> None:
-    office.ok(
-        "honchar",
-        "put",
-        f"/api/users/{office.ids['koval']}/chief",
-        chief_id=office.ids["melnyk"],
-    )
+    _chief_of(office, "koval", "melnyk")
     _register(office, "koval", due=-3)
     rows = {x["person"]["name"]: x for x in office.ok("bondar", "get", "/api/workload")}
     assert (rows["Коваль А."]["work"], rows["Коваль А."]["late"]) == (1, 1)
     assert rows["Ткач А."]["work"] == 0  # who is free is seen too
-    # not his document (registered straight on the employee), but his person
     assert [x["person"]["name"] for x in office.ok("melnyk", "get", "/api/workload")] == [
         "Коваль А.",
         "Мельник А.",
@@ -195,6 +171,13 @@ def test_12_a_case_without_a_document_and_whose_text_is_seen(office: Office) -> 
     assert (entry["number"], entry["summary"]) == ("214", None)
     entry = office.ok("bondar", "get", f"/api/cases/{case['id']}")["entries"][0]
     assert entry["summary"] == "Не для Коваля"
+    # Коваль answers for the справа and numbers the sheets; his начальник does not see it
+    _chief_of(office, "koval", "melnyk")
+    assert office.ok("melnyk", "get", f"/api/cases/{case['id']}")["entries"] == []
+    assert [(c["count"], c["waiting"]) for c in office.ok("melnyk", "get", "/api/cases")] == [
+        (0, 0)
+    ]
+    assert [(c["count"], c["waiting"]) for c in office.ok("koval", "get", "/api/cases")] == [(1, 1)]
 
 
 def test_14_who_hears_what(office: Office) -> None:
@@ -202,15 +185,8 @@ def test_14_who_hears_what(office: Office) -> None:
     url = f"/api/documents/{doc}"
     assert _titles(office, "melnyk") == ["Новий документ на розпис"]
     assert _titles(office, "bondar") == []  # his own action
-    office.ok(
-        "melnyk",
-        "post",
-        f"{url}/assign",
-        executor_id=office.ids["koval"],
-        helper_ids=[office.ids["tkach"]],
-    )
+    office.ok("melnyk", "post", f"{url}/assign", executor_id=office.ids["koval"])
     assert _titles(office, "koval") == ["Вам призначено документ"]
-    assert _titles(office, "tkach") == ["Ви помічник у документі"]
     office.ok("koval", "post", f"{url}/complete")
     assert _titles(office, "melnyk")[0] == "Коваль А. виконав документ"
     office.ok("melnyk", "post", f"{url}/return", text="додайте перелік")
@@ -244,14 +220,8 @@ def test_15_read_one_then_all_and_nobody_elses(office: Office) -> None:
 def test_15_an_undone_action_takes_its_line_back(office: Office) -> None:
     doc = _register(office, "melnyk")
     url = f"/api/documents/{doc}"
-    office.ok(
-        "melnyk",
-        "post",
-        f"{url}/assign",
-        executor_id=office.ids["koval"],
-        helper_ids=[office.ids["tkach"]],
-    )
+    office.ok("melnyk", "post", f"{url}/assign", executor_id=office.ids["koval"])
     after = office.ok("melnyk", "post", f"{url}/undo", action="document_assigned")
-    assert (after["executor"], after["helpers"]) == (None, [])
-    assert _titles(office, "koval") == _titles(office, "tkach") == []
+    assert after["executor"] is None
+    assert _titles(office, "koval") == []
     assert _titles(office, "melnyk") == ["Новий документ на розпис"]

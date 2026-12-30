@@ -20,7 +20,7 @@ const tkach = { id: 4, name: "Ткач О.", role: "user", load: 1 };
 const doc = (over: Partial<Doc> = {}): Doc => ({
   id: 1, kind: "incoming", number: "1246", doc_date: "2026-12-28", super_deadline: "2099-01-27", addressees: [melnyk], chief: melnyk, executor: koval,
   dept_deadline: null, state: "work", state_label: "В роботі", classification_id: null, summary: "Лист щодо звітності", copy_number: "", sheets: null, note: "",
-  done_at: null, resolution_id: null, result_id: null, prepared_id: null, filing: null, urgent: false, helpers: [], summary_editor: null, ...over,
+  done_at: null, resolution_id: null, result_id: null, prepared_id: null, filing: null, urgent: false, summary_editor: null, ...over,
 });
 const pageOf = (rows: Doc[]): DocPage => ({ rows, counts: { all: rows.length, open: rows.length, today: 0, unassigned: 0, late: 0, work: rows.length, review: 0, closed: 0, prepared: 0 } });
 const app = (user: object, at = "/") => {
@@ -71,7 +71,7 @@ it("a failed autosave stops «Виконано»: the document is not closed wit
   expect(summary.value).toBe("Лист щодо звітності за рік");
 });
 
-it("only the changed field is sent (rule 4)", async () => {
+it("only the changed field is sent (rule 3)", async () => {
   server([doc()]);
   const fill = vi.spyOn(api, "fill").mockResolvedValue(doc({ sheets: 4 }));
   app(koval);
@@ -80,27 +80,18 @@ it("only the changed field is sent (rule 4)", async () => {
   await waitFor(() => expect(fill).toHaveBeenCalledWith(1, { sheets: 4 }));
 });
 
-it("a colleague's change comes in and does not wipe what one is typing (rule 4)", async () => {
-  server([doc({ helpers: [tkach] })]);
+it("a change made in another window comes in and does not wipe what one is typing (rule 3)", async () => {
+  server([doc()]);
   vi.spyOn(api, "fill").mockResolvedValue(doc());
   app(koval);
   const copy = (await screen.findByLabelText("№ примірника")) as HTMLInputElement;
   await userEvent.type(screen.getByLabelText("Аркушів"), "4");
-  // leaving the field brings the document as it is now: Ткач has changed the зміст meanwhile
-  vi.spyOn(api, "document").mockResolvedValue(doc({ sheets: 4, summary: "Лист від Ткача", summary_editor: tkach, helpers: [tkach] }));
+  // leaving the field brings the document as it is now: another window has changed the зміст meanwhile
+  vi.spyOn(api, "document").mockResolvedValue(doc({ sheets: 4, summary: "Лист від Ткача", summary_editor: tkach }));
   await userEvent.type(copy, "7");
   await waitFor(() => expect((screen.getByLabelText(/^Стислий зміст/) as HTMLInputElement).value).toBe("Лист від Ткача"));
   expect(copy.value).toBe("7");
   expect(card().getByText("ред. Ткач О.")).toBeTruthy();
-});
-
-it("a помічник fills but has no «Виконано» (rule 1)", async () => {
-  server([doc({ executor: koval, helpers: [tkach] })]);
-  app(tkach);
-  await userEvent.click(await screen.findByRole("button", { name: /Допомагаю/ }));
-  expect(await screen.findByLabelText("Аркушів")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Виконано" })).toBeNull();
-  expect(screen.getByText("Завершує головний виконавець, Коваль Д.")).toBeTruthy();
 });
 
 it("a начальник sees the зміст of a document in work and what waits for him", async () => {
@@ -111,17 +102,17 @@ it("a начальник sees the зміст of a document in work and what wait
   expect(screen.queryByText("В строк")).toBeNull(); // in other hands and in time: not his table's
 });
 
-it("the least busy are first; the first picked is the main one", async () => {
+it("the least busy are first; one executor is assigned", async () => {
   server([doc({ state: "unassigned", executor: null, chief: null })]);
-  const assign = vi.spyOn(api, "assign").mockResolvedValue(doc({ helpers: [koval] }));
+  const assign = vi.spyOn(api, "assign").mockResolvedValue(doc({ executor: tkach }));
   app(melnyk);
   await userEvent.click(await screen.findByText("Лист щодо звітності"));
-  const names = card().getAllByRole("button", { name: /в роботі/ });
+  const names = card().getAllByRole("radio");
   expect(names.map((b) => b.querySelector("b")!.textContent)).toEqual(["Ткач О.", "Коваль Д."]);
-  await userEvent.click(names[0]);
-  await userEvent.click(card().getByRole("button", { name: /Коваль Д\..*в роботі/ }));
-  await userEvent.click(card().getByRole("button", { name: "Призначити" }));
-  expect(assign).toHaveBeenCalledWith(1, 4, null, [3]);
+  await userEvent.click(names[1]);
+  await userEvent.click(names[0]); // changed his mind: the last one picked
+  await userEvent.click(card().getByRole("button", { name: "Призначити: Ткач О." }));
+  expect(assign).toHaveBeenCalledWith(1, 4, null);
 });
 
 it("a remark not sent is not lost by a click on another row", async () => {
@@ -147,10 +138,9 @@ it("«Терміново» puts the deadline on tomorrow; what is missing is sai
   expect(screen.getByDisplayValue(dmy(addDays(todayIso(), 1)))).toBeTruthy();
   await userEvent.click(screen.getByRole("combobox", { name: "Кому розписати" }));
   await userEvent.click(screen.getByRole("option", { name: /Коваль/ }));
-  await userEvent.click(screen.getByRole("option", { name: /Ткач/ }));
-  expect(screen.queryByRole("option", { name: /Мельник/ })).toBeNull(); // not together with начальники
+  expect(screen.queryByRole("option", { name: /Ткач/ })).toBeNull(); // one співробітник is enough
   await userEvent.click(screen.getByRole("button", { name: /Зареєструвати/ }));
-  expect(register).toHaveBeenCalledWith(expect.objectContaining({ number: "1251", addressee_ids: [3, 4], urgent: true }));
+  expect(register).toHaveBeenCalledWith(expect.objectContaining({ number: "1251", addressee_ids: [3], urgent: true }));
 });
 
 it("«Реєстр»: a person in the address is asked from the server", async () => {

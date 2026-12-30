@@ -23,7 +23,7 @@ from dilovod.infrastructure.db.session import NotFoundError, transaction
 
 @dataclass(frozen=True, slots=True)
 class CaseEntry:
-    """One document as the справа shows it: № and date to everybody who sees the справа."""
+    """One document as the справа shows it: № and date also to its відповідальний."""
 
     document_id: int
     number: str
@@ -48,7 +48,7 @@ class CaseBook:
         with transaction(self.sessions) as session:
             cases = Cases(session)
             found = cases.visible(actor)
-            numbers = cases.numbers([c.id for c in found])
+            numbers = cases.numbers([c.id for c in found], actor)
             return [CaseView(c, *numbers.get(c.id, (0, 0))) for c in found]
 
     def get(self, case_id: int, actor: Actor) -> CaseView:
@@ -63,7 +63,7 @@ class CaseBook:
                     filing,
                     d.fields.summary if document_rules.sees(d, actor) else None,
                 )
-                for filing, d in cases.in_case(case_id)
+                for filing, d in cases.in_case(case_id, actor)
             )
             waiting = sum(e.filing.waiting for e in entries)
             return CaseView(case, waiting, len(entries), entries)

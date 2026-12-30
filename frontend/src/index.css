@@ -624,13 +624,9 @@ a.btn2 { display: inline-flex; align-items: center; text-decoration: none; }
 .field.bad .people-box { border-color: var(--late); }
 .people-box > svg { position: absolute; left: 14px; top: 14px; color: var(--ink-2); }
 .people-box ul { display: contents; }
-.people-box li, .people-chips li { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding-left: 10px; border-radius: 8px; background: var(--line); font-size: 14px; font-weight: 500; white-space: nowrap; list-style: none; animation: pop 200ms var(--ease); }
-.people-box li small, .people-chips small { font-size: 12px; font-weight: 400; opacity: 0.75; }
-.people li.main-one, .people-chips li.main-one { background: var(--ink); color: var(--panel); }
-.main-one .clear { color: inherit; opacity: 0.8; }
+.people-box li { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding-left: 10px; border-radius: 8px; background: var(--line); font-size: 14px; font-weight: 500; white-space: nowrap; list-style: none; animation: pop 200ms var(--ease); }
 .people-box input { flex: 1; min-width: 100px; height: 36px; border: 0; outline: 0; background: none; font: inherit; font-weight: 400; font-size: 15px; color: var(--ink); }
 .people-box > .clear { height: 36px; }
-.people-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; }
 .people .menu { left: 0; right: 0; top: calc(100% + 6px); width: auto; max-height: 270px; overflow: auto; border-radius: 14px; }
 .people .menu button { height: 42px; font-size: 15px; font-weight: 400; color: var(--ink); }
 .people .menu .load { margin-left: auto; font-size: 14px; }
@@ -678,6 +674,7 @@ a.btn2 { display: inline-flex; align-items: center; text-decoration: none; }
 .why-form .btn2 { align-self: flex-start; }
 .load-list { max-height: 222px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
 .load-list button { width: 100%; height: 44px; display: grid; grid-template-columns: 140px 1fr 90px; gap: 16px; align-items: center; padding: 0 16px; border: 0; border-bottom: 1px solid var(--line-2); background: none; text-align: left; font: inherit; color: var(--ink); cursor: pointer; }
+.load-list [aria-checked="true"], .load-list [aria-checked="true"]:hover { background: var(--hover) !important; box-shadow: inset 3px 0 0 var(--ink); }
 .load-list button b { font-weight: 600; }
 .load-list button > :last-child { font-size: 14px; text-align: right; }
 .load-list p { margin: 0; padding: 14px 16px; font-size: 14px; }

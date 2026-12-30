@@ -6,15 +6,11 @@ import type { PersonPick } from "../api";
 import { ClearButton, Icon } from "./ui";
 
 const ROLE: Record<string, string> = { superchief: "суперначальник", chief: "начальник", user: "співробітник" };
-/** «головний» for the first employee, «помічник» for the rest; начальники are equal. */
-const part = (p: PersonPick, i: number) => (p.role !== "user" ? "" : i ? "помічник" : "головний");
-
 export function PeoplePicker({
   people,
   chosen,
   onChange,
   single = false,
-  parts = false,
   label,
   id,
 }: {
@@ -22,8 +18,6 @@ export function PeoplePicker({
   chosen: PersonPick[];
   onChange: (p: PersonPick[]) => void;
   single?: boolean;
-  /** say who of them is the main one */
-  parts?: boolean;
   label: string;
   id?: string;
 }) {
@@ -52,10 +46,9 @@ export function PeoplePicker({
       <div className={open ? "people-box open" : "people-box"} onClick={() => input.current?.focus()}>
         <Icon name="search" size={16} />
         <ul aria-label={`Вибрано: ${label}`}>
-          {chosen.map((p, i) => (
-            <li key={p.id} className={parts && part(p, i) === "головний" ? "main-one" : undefined}>
+          {chosen.map((p) => (
+            <li key={p.id}>
               {p.name}
-              {parts && part(p, i) && <small>{part(p, i)}</small>}
               <ClearButton label={`Прибрати ${p.name}`} onClick={() => onChange(chosen.filter((x) => x.id !== p.id))} />
             </li>
           ))}

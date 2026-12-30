@@ -19,18 +19,6 @@ export const State = ({ d }: { d: Doc }) => {
 };
 export const Due = ({ d }: { d: Doc }) =>
   d.kind === "prepared" ? <span className="muted">—</span> : <span className={d.state !== "closed" && lateDoc(d) ? "num late-text" : "num"}>{nearDay(dueOf(d))}</span>;
-export const Workers = ({ d }: { d: Doc }) => (
-  <>
-    {d.executor?.name ?? "—"}
-    {d.helpers.length > 0 && (
-      <small className="red-by" title={`Помічники: ${d.helpers.map((p) => p.name).join(", ")}`}>
-        {" "}
-        +{d.helpers.length}
-      </small>
-    )}
-  </>
-);
-
 /** The columns every list of documents has; a page takes those it needs. The keys are the server's
  *  sort keys, the functions sort where all the rows are here. */
 export const docColumns = {
@@ -60,13 +48,13 @@ export const docColumns = {
       ),
     sort: (d) => d.summary,
   },
-  who: { key: "who", label: "Виконавець", width: 190, render: (d) => <Workers d={d} />, sort: (d) => d.executor?.name ?? "" },
+  who: { key: "who", label: "Виконавець", width: 190, render: (d) => d.executor?.name ?? "—", sort: (d) => d.executor?.name ?? "" },
   // an urgent one is first by the deadline too (stages4-7.md, rule 2)
   due: { key: "due", label: "Строк", width: 136, render: (d) => <Due d={d} />, sort: (d) => `${d.urgent && d.state !== "closed" ? 0 : 1}${dueOf(d)}` },
   state: { key: "state", label: "Стан", width: 170, render: (d) => <State d={d} />, sort: (d) => `${lookOrder(d)}${dueOf(d)}` },
 } satisfies Record<string, Column<Doc>>;
 
-export const docText = (d: Doc) => [d.number, d.summary, d.executor?.name, ...d.helpers.map((p) => p.name), ...d.addressees.map((p) => p.name)].join(" ");
+export const docText = (d: Doc) => [d.number, d.summary, d.executor?.name, ...d.addressees.map((p) => p.name)].join(" ");
 export const rowClass = (open: number | null) => (d: Doc) => (d.id === open ? "picked" : d.state === "closed" ? "done" : undefined);
 
 /** The document whose card stands beside the list. Leaving a card with something typed and not

@@ -12,7 +12,7 @@ import { NewPrepared } from "./NewPrepared";
 import { Page } from "./Page";
 import { usePagedDocs } from "./usePagedDocs";
 
-type Tab = "do" | "help" | "review" | "closed";
+type Tab = "do" | "review" | "closed";
 type Order = "due" | "number" | "summary";
 const ORDERS: Record<Order, (a: Doc, b: Doc) => number> = {
   due: (a, b) => Number(b.urgent) - Number(a.urgent) || dueOf(a).localeCompare(dueOf(b)),
@@ -29,10 +29,8 @@ export default function WorkerDesk({ user }: { user: User }) {
   const [order, setOrder] = useState<Order>("due");
   const [adding, setAdding] = useState(false);
   const card = useOpenDoc();
-  const main = (d: Doc) => d.executor?.id === user.id;
   const TEST: Record<Exclude<Tab, "closed">, (d: Doc) => boolean> = {
-    do: (d) => d.state === "work" && main(d),
-    help: (d) => d.state === "work" && !main(d),
+    do: (d) => d.state === "work",
     review: (d) => d.state === "review",
   };
   // the closed ones may be thousands: those come from the server page by page
@@ -51,7 +49,7 @@ export default function WorkerDesk({ user }: { user: User }) {
   }, []);
   useFresh(load);
   // the first page open: the first document is already on the table
-  const first = docs?.filter(TEST.do).sort(ORDERS.due)[0] ?? docs?.find(TEST.help);
+  const first = docs?.filter(TEST.do).sort(ORDERS.due)[0];
   const [started, setStarted] = useState(false);
   useEffect(() => {
     if (!started && docs) {
@@ -85,7 +83,6 @@ export default function WorkerDesk({ user }: { user: User }) {
               onChange={setTab}
               tabs={[
                 { id: "do", label: "Виконати", n: n("do") },
-                { id: "help", label: "Допомагаю", n: n("help") },
                 { id: "review", label: "Здано", n: n("review") },
                 { id: "closed", label: "Закрито", n: closed.data?.counts.closed ?? 0 },
               ]}
@@ -111,7 +108,7 @@ export default function WorkerDesk({ user }: { user: User }) {
                         <Due d={d} />
                       </span>
                       <b>{d.summary || "Зміст ще не вписано"}</b>
-                      <span className="muted">{note(d, main(d))}</span>
+                      {d.note && d.state === "work" && <span className="muted">Повернули на доопрацювання</span>}
                     </button>
                   </li>
                 ))}
@@ -144,10 +141,4 @@ export default function WorkerDesk({ user }: { user: User }) {
       {adding && <NewPrepared user={user} people={people} items={items} onClose={() => setAdding(false)} onMade={() => setAdding(false)} />}
     </Page>
   );
-}
-
-function note(d: Doc, main: boolean): string {
-  if (!main) return `Головний: ${d.executor?.name}`;
-  if (d.note && d.state === "work") return "Повернули на доопрацювання";
-  return d.helpers.length ? `Помічники: ${d.helpers.map((p) => p.name).join(", ")}` : "Ви один виконавець";
 }

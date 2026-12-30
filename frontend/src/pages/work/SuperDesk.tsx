@@ -95,7 +95,7 @@ export default function SuperDesk({ user }: { user: User }) {
 }
 
 const To = ({ d }: { d: Doc }) => {
-  const names = (d.executor ? [d.executor, ...d.helpers] : d.addressees).map((p) => p.name).join(", ");
+  const names = (d.executor ? [d.executor] : d.addressees).map((p) => p.name).join(", ");
   return (
     <span className="cut" title={names}>
       {names}
@@ -132,9 +132,9 @@ function Register({ people, items, onRegistered }: Lists & { onRegistered: (d: D
     form.set("urgent", on);
     if (on) form.set("deadline", addDays(todayIso(), 1)); // tomorrow, counted from today (rule 9)
   };
-  // начальники or співробітники, not together (rule 2): the first one picked decides
+  // several начальники or one співробітник (rule 2): the first one picked decides
   const kind = v.to[0]?.role;
-  const offered = people.filter((p) => p.role !== "superchief" && (!kind || p.role === kind));
+  const offered = people.filter((p) => p.role !== "superchief" && (!kind || p.role === "chief"));
   return (
     <form className="card register" onSubmit={submit} aria-label="Новий вхідний" noValidate>
       <h1 id="page-title" tabIndex={-1}>
@@ -153,7 +153,7 @@ function Register({ people, items, onRegistered }: Lists & { onRegistered: (d: D
         <Choice id="r-res" items={items} kind="resolution" value={v.resolution} onChange={(x) => form.set("resolution", x)} />
       </Field>
       <Field label="Кому розписати" htmlFor="r-to" required error={lost(!v.to.length, "Оберіть хоча б одну людину")}>
-        <PeoplePicker id="r-to" label="Кому розписати" people={offered} chosen={v.to} onChange={(x) => form.set("to", x)} parts />
+        <PeoplePicker id="r-to" label="Кому розписати" people={offered} chosen={v.to} onChange={(x) => form.set("to", x)} single={kind === "user"} />
       </Field>
       <button type="button" role="switch" aria-checked={v.urgent} className="btn2 switch" onClick={() => urgent(!v.urgent)}>
         Терміново

@@ -140,7 +140,7 @@ function Entries({ card, user, people, onChanged }: { card: CaseCard; user: User
   const columns = useMemo<Column<CaseEntry>[]>(
     () => [
       { key: "no", label: "№", width: 150, render: (e) => <span className="docno">{docNo(e.number)}</span>, sort: (e) => e.number },
-      { key: "what", label: "Стислий зміст", render: (e) => (e.summary === null ? <span className="muted">видно лише учасникам документа</span> : <b className="what">{e.summary || "—"}</b>), sort: (e) => e.summary ?? "" },
+      { key: "what", label: "Стислий зміст", render: (e) => (e.summary === null ? <span className="muted">зміст бачить виконавець</span> : <b className="what">{e.summary || "—"}</b>), sort: (e) => e.summary ?? "" },
       { key: "date", label: "Дата", width: 120, render: (e) => <span className="num">{dmy(e.doc_date)}</span>, sort: (e) => e.doc_date },
       ...(fills
         ? [{ key: "vol", label: "Том, аркуші, де зараз", width: 430, render: (e: CaseEntry) => <FilingRow entry={e} onSaved={onChanged} />, sort: (e: CaseEntry) => e.volume ?? 0 }]

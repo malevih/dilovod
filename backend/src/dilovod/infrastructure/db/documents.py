@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
@@ -18,7 +17,6 @@ from dilovod.domain.users import short_name
 from dilovod.infrastructure.db.models import (
     CaseRow,
     DocumentAddresseeRow,
-    DocumentHelperRow,
     DocumentRow,
     FilingRow,
     UserRow,
@@ -82,7 +80,7 @@ class Filter:
     kind: DocKind | None = None
     tab: str = "all"
     query: str = ""
-    who: int | None = None  # its виконавець or a помічник
+    who: int | None = None  # its виконавець
     start: date | None = None
     end: date | None = None
     sort: str = "state"
@@ -226,8 +224,8 @@ class Documents:
     def reminders(self, user_id: int) -> list[tuple[int, str, date, bool]]:
         """(document, №, deadline, overdue): what a person must hear about — his work due
         tomorrow or overdue, and a начальник's overdue ones."""
-        doing = (DocumentRow.executor_id == user_id) | _helps(user_id)
-        leading = DocumentRow.chief_id == user_id
+        doing = DocumentRow.executor_id == user_id
+        leading = (DocumentRow.chief_id == user_id) | _of_department(user_id)
         rows = self.session.execute(
             select(DocumentRow.id, DocumentRow.number, DUE, DUE < TODAY).where(
                 _WORK,
@@ -305,9 +303,6 @@ class Documents:
         """Puts back what ``snapshot`` kept: the columns ``save`` writes (stage2-roles.md, 10)."""
         row = self.session.get_one(DocumentRow, document_id)
         for column, value in snapshot.items():
-            if column == "helper_ids":
-                self._set_helpers(row, value if isinstance(value, list) else [])
-                continue
             if column in ("doc_date", "dept_deadline") and value is not None:
                 value = date.fromisoformat(str(value))
             elif column == "done_at" and value is not None:
@@ -320,15 +315,8 @@ class Documents:
         # in SQL: the database's ON DELETE CASCADE takes the розпис along
         self.session.execute(delete(DocumentRow).where(DocumentRow.id == document_id))
 
-    def _set_helpers(self, row: DocumentRow, ids: Iterable[int]) -> None:
-        wanted = set(ids)
-        if {u.id for u in row.helpers} != wanted:
-            row.helpers = list(
-                self.session.scalars(select(UserRow).where(UserRow.id.in_(wanted))).all()
-            )
-
-    def _write(self, row: DocumentRow, document: Document) -> None:
-        self._set_helpers(row, (p.id for p in document.helpers))
+    @staticmethod
+    def _write(row: DocumentRow, document: Document) -> None:
         row.summary_author_id = document.summary_author_id
         row.summary_editor_id = document.summary_editor.id if document.summary_editor else None
         row.chief_id = document.chief.id if document.chief else None
@@ -351,15 +339,13 @@ def _documents() -> Select[DocumentRow]:
         selectinload(DocumentRow.addressees).selectinload(DocumentAddresseeRow.user),
         selectinload(DocumentRow.chief),
         selectinload(DocumentRow.executor),
-        selectinload(DocumentRow.helpers),
         selectinload(DocumentRow.summary_editor),
     )
 
 
-def _helps(user_id: int | None) -> ColumnElement[bool]:
-    return exists().where(
-        DocumentHelperRow.document_id == DocumentRow.id, DocumentHelperRow.user_id == user_id
-    )
+def _of_department(chief_id: int | None) -> ColumnElement[bool]:
+    """Done by his people, whoever gave it to them."""
+    return DocumentRow.executor_id.in_(select(UserRow.id).where(UserRow.chief_id == chief_id))
 
 
 def _between(start: date | None, end: date | None) -> ColumnElement[bool]:
@@ -376,40 +362,40 @@ def _filtered[S: Select[*tuple[Any, ...]]](stmt: S, wanted: Filter) -> S:
     if wanted.kind is not None:
         stmt = stmt.where(DocumentRow.kind == wanted.kind)
     if wanted.who is not None:
-        stmt = stmt.where((DocumentRow.executor_id == wanted.who) | _helps(wanted.who))
+        stmt = stmt.where(DocumentRow.executor_id == wanted.who)
     if words := wanted.query.strip().removeprefix("№").strip():
         like = f"%{_escape(words)}%"
         named = select(UserRow.id).where(UserRow.last_name.ilike(like))
-        helped = exists().where(
-            DocumentHelperRow.document_id == DocumentRow.id, DocumentHelperRow.user_id.in_(named)
-        )
         stmt = stmt.where(
             or_(
                 DocumentRow.number.ilike(like),
                 DocumentRow.summary.ilike(like),
                 DocumentRow.executor_id.in_(named),
-                helped,
                 _CASE.ilike(like),
             )
         )
     return stmt
 
 
-def _scope[S: Select[*tuple[Any, ...]]](stmt: S, actor: Actor) -> S:
+def seen_by(actor: Actor) -> ColumnElement[bool]:
     """Who sees what: the same people as ``rules.sees``, in SQL."""
     me = actor.user_id
     if actor.role in (Role.SUPERCHIEF, Role.ADMIN):
-        return stmt
+        return true()
     chief_of = exists().where(
         DocumentAddresseeRow.document_id == DocumentRow.id,
         DocumentAddresseeRow.user_id == me,
         DocumentAddresseeRow.as_chief,
     )
     prepared = DocumentRow.kind == DocKind.PREPARED
-    ways = [DocumentRow.executor_id == me, _helps(me), prepared & (DocumentRow.chief_id == me)]
+    ways = [DocumentRow.executor_id == me, prepared & (DocumentRow.chief_id == me)]
     if actor.role is Role.CHIEF:  # one who stopped being a начальник sees no more
-        ways.append((DocumentRow.kind == DocKind.INCOMING) & chief_of)
-    return stmt.where(or_(*ways))
+        ways += [(DocumentRow.kind == DocKind.INCOMING) & chief_of, _of_department(me)]
+    return or_(*ways)
+
+
+def _scope[S: Select[*tuple[Any, ...]]](stmt: S, actor: Actor) -> S:
+    return stmt.where(seen_by(actor))
 
 
 def snapshot(document: Document) -> dict[str, object]:
@@ -428,7 +414,6 @@ def snapshot(document: Document) -> dict[str, object]:
         "prepared_id": document.fields.prepared_id,
         "note": document.note,
         "done_at": document.done_at.isoformat() if document.done_at else None,
-        "helper_ids": [p.id for p in document.helpers],
         "summary_author_id": document.summary_author_id,
         "summary_editor_id": document.summary_editor.id if document.summary_editor else None,
     }
@@ -461,7 +446,6 @@ def _document(row: DocumentRow) -> Document:
         kind=row.kind,
         resolution_id=row.resolution_id,
         urgent=row.urgent,
-        helpers=tuple(_person(u) for u in row.helpers),
         summary_author_id=row.summary_author_id,
         summary_editor=_person(row.summary_editor) if row.summary_editor else None,
     )
@@ -469,7 +453,7 @@ def _document(row: DocumentRow) -> Document:
 
 def _person(user: UserRow) -> Person:
     name = short_name(user.last_name, user.first_name, user.login)
-    return Person(user.id, name, user.role, user.blocked_at is not None)
+    return Person(user.id, name, user.role, user.blocked_at is not None, user.chief_id)
 
 
 def _escape(words: str) -> str:

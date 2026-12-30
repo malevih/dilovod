@@ -33,7 +33,7 @@ def test_2_registered_on_one_employee(office: Office) -> None:
 
 def test_3_what_registration_refuses(office: Office) -> None:
     assert office.register("melnyk", "koval").status_code == 400
-    assert office.register("koval", "koval").status_code == 400
+    assert office.register("koval", "tkach").status_code == 400
     assert office.register().status_code == 400
     assert office.register("melnyk", who="melnyk").status_code == 403
     early = office.ask(

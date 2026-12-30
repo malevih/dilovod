@@ -103,7 +103,7 @@ def committing_sessions(engine: Engine) -> Iterator[sessionmaker[Session]]:
     with engine.begin() as connection:
         tables = (
             "audit_log, sessions, session_history, users, error_events, admin_marks, proposals, "
-            "dictionary_items, documents, document_addressees, document_helpers, notifications, "
+            "dictionary_items, documents, document_addressees, notifications, "
             "cases, filings"
         )
         connection.execute(text(f"TRUNCATE {tables} CASCADE"))

@@ -129,7 +129,6 @@ export type Doc = {
   prepared_id: number | null;
   filing: Filing | null;
   urgent: boolean; // «Терміново» (stages4-7.md, rules 1–3)
-  helpers: Person[]; // помічники (redesign.md, rule 1)
   summary_editor: Person | null; // «ред.» (rule 5)
 };
 /** «Реєстр» (redesign.md, rules 7–8): the server searches, sorts and pages. */
@@ -316,10 +315,8 @@ export const api = {
   editPrepared: (id: number, body: { doc_date: string; chief_id: number } & PreparedFields) =>
     request<Doc>(`/api/prepared/${id}`, { ...json(body), method: "PUT" }),
   /** «Виконаю сам»: one's own id */
-  assign: (id: number, executor_id: number, dept_deadline: string | null, helper_ids: number[] = []) =>
-    request<Doc>(`/api/documents/${id}/assign`, json({ executor_id, dept_deadline, helper_ids })),
-  setHelpers: (id: number, helper_ids: number[]) =>
-    request<Doc>(`/api/documents/${id}/helpers`, { ...json({ helper_ids }), method: "PUT" }),
+  assign: (id: number, executor_id: number, dept_deadline: string | null) =>
+    request<Doc>(`/api/documents/${id}/assign`, json({ executor_id, dept_deadline })),
   reassign: (id: number, executor_id: number, dept_deadline: string | null) =>
     request<Doc>(`/api/documents/${id}/reassign`, json({ executor_id, dept_deadline })),
   /** only the changed fields: another person may be filling the rest (redesign.md, rule 4) */

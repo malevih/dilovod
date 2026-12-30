@@ -56,7 +56,6 @@ ACTION_LABELS = {
     AuditAction.DICTIONARY_CHANGED: "Змінив значення довідника",
     AuditAction.DOCUMENT_ASSIGNED: "Призначив виконавця",
     AuditAction.DOCUMENT_REASSIGNED: "Змінив виконавця",
-    AuditAction.DOCUMENT_HELPERS: "Змінив помічників",
     AuditAction.DOCUMENT_FILLED: "Заповнив документ",
     AuditAction.DOCUMENT_COMPLETED: "Виконав документ",
     AuditAction.DOCUMENT_APPROVED: "Перевірив і закрив документ",

@@ -249,9 +249,6 @@ class DocumentRow(Base):
     chief: Mapped[UserRow | None] = relationship(foreign_keys=chief_id)
     executor: Mapped[UserRow | None] = relationship(foreign_keys=executor_id)
     summary_editor: Mapped[UserRow | None] = relationship(foreign_keys=summary_editor_id)
-    helpers: Mapped[list[UserRow]] = relationship(
-        secondary=lambda: DocumentHelperRow.__table__, order_by="UserRow.last_name"
-    )
     addressees: Mapped[list[DocumentAddresseeRow]] = relationship(
         order_by="DocumentAddresseeRow.user_id"
     )
@@ -270,17 +267,6 @@ class DocumentAddresseeRow(Base):
     as_chief: Mapped[bool] = mapped_column(Boolean)
 
     user: Mapped[UserRow] = relationship()
-
-
-class DocumentHelperRow(Base):
-    """Помічники of the виконавець (docs/contracts/redesign.md, rule 1)."""
-
-    __tablename__ = "document_helpers"
-
-    document_id: Mapped[int] = mapped_column(
-        ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True
-    )
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True, index=True)
 
 
 class NotificationRow(Base):

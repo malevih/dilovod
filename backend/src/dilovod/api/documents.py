@@ -77,7 +77,6 @@ class DocumentOut(BaseModel):
     prepared_id: int | None
     filing: FilingOut | None = None
     urgent: bool = False
-    helpers: list[PersonOut] = []  # помічники
     summary_editor: PersonOut | None = None  # «ред.»: he changed the зміст after its author
 
     @classmethod
@@ -105,7 +104,6 @@ class DocumentOut(BaseModel):
             prepared_id=document.fields.prepared_id,
             filing=FilingOut.of(*filed) if filed else None,
             urgent=document.urgent,
-            helpers=[PersonOut.of(p) for p in document.helpers],
             summary_editor=PersonOut.of(document.summary_editor)
             if document.summary_editor
             else None,
@@ -115,14 +113,6 @@ class DocumentOut(BaseModel):
 class AssignIn(BaseModel):
     executor_id: Id
     dept_deadline: date | None = None  # for an employee; absent: as it was
-
-
-class FirstAssignIn(AssignIn):
-    helper_ids: list[Id] = Field(default=[], max_length=50)
-
-
-class HelpersIn(BaseModel):
-    helper_ids: list[Id] = Field(max_length=50)
 
 
 class FieldsIn(BaseModel):
@@ -177,19 +167,10 @@ def history(document_id: Id, actor: CurrentActor, request: Request) -> list[Hist
 
 
 @router.post("/assign")
-def assign(
-    document_id: Id, body: FirstAssignIn, actor: CurrentActor, request: Request
-) -> DocumentOut:
-    """The first executor and his помічники; one's own id: «Виконаю сам»."""
-    document = _flow(request).assign(
-        document_id, actor, body.executor_id, body.dept_deadline, body.helper_ids
-    )
+def assign(document_id: Id, body: AssignIn, actor: CurrentActor, request: Request) -> DocumentOut:
+    """The first executor; one's own id: «Виконаю сам»."""
+    document = _flow(request).assign(document_id, actor, body.executor_id, body.dept_deadline)
     return _out(request, document)
-
-
-@router.put("/helpers")
-def helpers(document_id: Id, body: HelpersIn, actor: CurrentActor, request: Request) -> DocumentOut:
-    return _out(request, _flow(request).set_helpers(document_id, actor, body.helper_ids))
 
 
 @router.post("/reassign")

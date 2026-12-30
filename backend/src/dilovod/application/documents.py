@@ -183,7 +183,6 @@ class DocumentFlow:
         actor: Actor,
         executor_id: int,
         dept_deadline: date | None = None,
-        helper_ids: list[int] | None = None,
     ) -> Document:
         return self._act(
             document_id,
@@ -194,18 +193,8 @@ class DocumentFlow:
                 actor,
                 _executor(session, executor_id),
                 dept_deadline,
-                _helpers(session, helper_ids or []),
             ),
             _said_assigned,
-        )
-
-    def set_helpers(self, document_id: int, actor: Actor, helper_ids: list[int]) -> Document:
-        return self._act(
-            document_id,
-            actor,
-            AuditAction.DOCUMENT_HELPERS,
-            lambda session, before: rules.set_helpers(before, actor, _helpers(session, helper_ids)),
-            lambda _, after: ", ".join(p.name for p in after.helpers) or "без помічників",
         )
 
     def reassign(
@@ -328,29 +317,20 @@ def _executor(
     return person
 
 
-def _helpers(session: Session, ids: list[int]) -> tuple[Person, ...]:
-    return tuple(_executor(session, i, "Оберіть помічників зі списку.") for i in ids)
-
-
 def _ring(
     session: Session, actor: Actor, action: AuditAction, before: Document | None, after: Document
 ) -> None:
     """Who hears about it (redesign.md, rule 14); never the person who did it."""
     executor = {after.executor.id} if after.executor else set()
-    had = {p.id for p in before.helpers} if before else set()
-    helpers = {p.id for p in after.helpers} - had
     heard: list[tuple[set[int], str]] = []
     if action in (
         AuditAction.DOCUMENT_REGISTERED,
         AuditAction.DOCUMENT_ASSIGNED,
         AuditAction.DOCUMENT_REASSIGNED,
-        AuditAction.DOCUMENT_HELPERS,
     ):
         if before is None:
             heard.append(({p.id for p in after.chiefs}, "Новий документ на розпис"))
-        if action is not AuditAction.DOCUMENT_HELPERS:
-            heard.append((executor, "Вам призначено документ"))
-        heard.append((helpers, "Ви помічник у документі"))
+        heard.append((executor, "Вам призначено документ"))
     elif action is AuditAction.DOCUMENT_COMPLETED and after.state is State.REVIEW:
         chiefs = {after.leader.id} if after.leader else {p.id for p in after.chiefs}
         said = f"{_name(after.executor)} виконав документ"
@@ -385,7 +365,7 @@ def _name(person: Person | None) -> str:
 
 
 def _said_assigned(before: Document, after: Document) -> str:
-    words = ", ".join(p.name for p in after.workers)
+    words = _name(after.executor)
     if after.dept_deadline and after.dept_deadline != before.dept_deadline:
         words += f", строк відділу {after.dept_deadline:%d.%m.%Y}"
     return words

@@ -5,7 +5,7 @@ import { useSearchParams } from "react-router-dom";
 import { api, documentsFile, type Doc, type DocFilter, type DocPage, type DocTab, type Load, type User } from "../../api";
 import { ListTable, NothingFound, useList, type Column } from "../../components/DataTable";
 import { DocCard, OVERSEER, Problem } from "../../components/DocCard";
-import { docColumns, Due, rowClass, useOpenDoc, Workers } from "../../components/doc";
+import { docColumns, Due, rowClass, useOpenDoc } from "../../components/doc";
 import { useFresh, useOffice } from "../../components/hooks";
 import { Loading, Pager, SearchBox, Seg, Strip, Urgent } from "../../components/ui";
 import { docNo, holder, message, periodOf, todayIso } from "../../lib";
@@ -272,7 +272,7 @@ function Board({ base, prepared, onOpen, onAll }: { base: DocFilter; prepared: b
                     </span>
                     <b>{d.summary || "Зміст ще не вписано"}</b>
                     <span className="muted">
-                      <span>{d.executor ? <Workers d={d} /> : holder(d)}</span>
+                      <span>{d.executor?.name ?? holder(d)}</span>
                       {d.urgent && <Urgent />}
                     </span>
                   </button>

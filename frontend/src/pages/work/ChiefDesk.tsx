@@ -16,7 +16,7 @@ const docs0: Doc[] = [];
 /** What he has to do with it; null: it is in other hands and in time. */
 function jobOf(d: Doc, me: number): Job | null {
   const mine = d.addressees.some((p) => p.id === me) && (!d.chief || d.chief.id === me);
-  if (d.executor?.id === me || d.helpers.some((p) => p.id === me)) return d.state === "work" ? "own" : null;
+  if (d.executor?.id === me) return d.state === "work" ? "own" : null;
   if (d.state === "unassigned") return mine ? "wait" : null;
   if (d.state === "review") return mine ? "review" : null;
   return look(d).kind === "late" ? "late" : null;

@@ -85,11 +85,10 @@ export function DocCard({
   useEffect(() => setError(""), [doc.id, setError]);
 
   const executor = doc.executor?.id === user.id;
-  const helping = doc.helpers.some((p) => p.id === user.id);
   const inRozpys = doc.addressees.some((p) => p.id === user.id) && user.role === "chief";
   const leads = OVERSEER(user) || (inRozpys && (!doc.chief || doc.chief.id === user.id));
   const prepared = doc.kind === "prepared";
-  const editable = (doc.state === "work" && (executor || helping)) || (prepared && (executor || OVERSEER(user)));
+  const editable = (doc.state === "work" && executor) || (prepared && (executor || OVERSEER(user)));
   const part: Part = { doc, user, people, items, busy, act };
   const left = daysLeft(dueOf(doc));
   return (
@@ -142,7 +141,7 @@ export function DocCard({
         )}
         {doc.state === "unassigned" && leads && <AssignPart {...part} />}
         {doc.state === "review" && leads && !executor && <ReviewPart {...part} onDirty={onDirty} />}
-        {editable && <WorkPart {...part} main={executor || prepared} flush={flush} onSaved={changed} />}
+        {editable && <WorkPart {...part} flush={flush} onSaved={changed} />}
         <Problem text={error} />
         <Facts {...part} editable={editable} />
         {(doc.state === "work" || doc.state === "review") && leads && <PeoplePart {...part} />}
@@ -180,43 +179,29 @@ function Steps({ doc }: { doc: Doc }) {
   );
 }
 
-/** Whom to give it to: the first one picked answers for it, the rest help. */
+/** Whom to give it to: the least busy first. The deadline is his unless the начальник cuts it. */
 function AssignPart({ doc, user, people, busy, act }: Part) {
-  const [picked, setPicked] = useState<PersonPick[]>([]);
+  const [picked, setPicked] = useState<PersonPick | null>(null);
   const [q, setQ] = useState("");
   const [deadline, setDeadline] = useState(doc.super_deadline);
-  useEffect(() => {
-    setPicked([]);
-    setDeadline(doc.super_deadline);
-  }, [doc.id, doc.super_deadline]);
   const text = q.trim().toLowerCase();
-  const free = people
-    .filter((p) => p.role === "user" && !picked.includes(p) && p.name.toLowerCase().includes(text))
-    .sort((a, b) => a.load - b.load || a.name.localeCompare(b.name, "uk"));
+  const free = people.filter((p) => p.role === "user" && p.name.toLowerCase().includes(text)).sort((a, b) => a.load - b.load || a.name.localeCompare(b.name, "uk"));
   const most = Math.max(5, ...people.map((p) => p.load));
   const today = todayIso();
   return (
     <section className="do">
       <header>
-        <h3>{picked.length ? "Хто допоможе?" : "Хто виконає?"}</h3>
-        {user.role === "chief" && !picked.length && (
+        <h3>Хто виконає?</h3>
+        {user.role === "chief" && (
           <button type="button" className="btn2" disabled={busy} onClick={() => act(() => api.assign(doc.id, user.id, null), { text: "Виконуєте самі", action: "document_assigned" })}>
             Виконаю сам
           </button>
         )}
       </header>
-      {picked.length > 0 && <Chips people={picked} onDrop={(p) => setPicked(picked.filter((x) => x !== p))} />}
       <SearchBox value={q} onChange={setQ} placeholder="Прізвище" label="Пошук людини" width={2000} />
-      <div className="load-list">
+      <div className="load-list" role="radiogroup" aria-label="Хто виконає?">
         {free.map((p) => (
-          <button
-            type="button"
-            key={p.id}
-            onClick={() => {
-              setPicked([...picked, p]);
-              setQ("");
-            }}
-          >
+          <button type="button" role="radio" aria-checked={picked?.id === p.id} key={p.id} onClick={() => setPicked(p)}>
             <b>{p.name}</b>
             <span className="load-bar" aria-hidden="true">
               <i style={{ transform: `scaleX(${p.load / most})` }} />
@@ -224,9 +209,9 @@ function AssignPart({ doc, user, people, busy, act }: Part) {
             <span className="muted num">{p.load} в роботі</span>
           </button>
         ))}
-        {!free.length && <p className="muted">{text ? `За «${q}» нікого немає.` : "Більше нікого немає."}</p>}
+        {!free.length && <p className="muted">{text ? `За «${q}» нікого немає.` : "Нікого немає."}</p>}
       </div>
-      {picked.length > 0 && (
+      {picked && (
         <div className="do-row">
           <DateField label="Строк відділу" value={deadline} onChange={setDeadline} min={today < doc.super_deadline ? today : undefined} max={doc.super_deadline} shortcuts={false} />
           <button
@@ -234,39 +219,15 @@ function AssignPart({ doc, user, people, busy, act }: Part) {
             className="btn1"
             disabled={busy || !deadline}
             aria-busy={busy}
-            onClick={() =>
-              act(
-                () =>
-                  api.assign(
-                    doc.id,
-                    picked[0].id,
-                    deadline === doc.super_deadline ? null : deadline,
-                    picked.slice(1).map((p) => p.id),
-                  ),
-                { text: `${docNo(doc.number)} → ${picked.map((p) => p.name).join(", ")}`, action: "document_assigned" },
-              )
-            }
+            onClick={() => act(() => api.assign(doc.id, picked.id, deadline === doc.super_deadline ? null : deadline), { text: `${docNo(doc.number)} → ${picked.name}`, action: "document_assigned" })}
           >
-            Призначити
+            Призначити: {picked.name}
           </button>
         </div>
       )}
     </section>
   );
 }
-
-const Chips = ({ people, onDrop }: { people: PersonPick[]; onDrop: (p: PersonPick) => void }) => (
-  <ul className="people-chips" aria-label="Вибрано">
-    {people.map((p, i) => (
-      <li key={p.id} className={i ? undefined : "main-one"}>
-        {p.name} <small>{i ? "помічник" : "головний"}</small>
-        <button type="button" className="clear" aria-label={`Прибрати ${p.name}`} onClick={() => onDrop(p)}>
-          <Icon name="x" size={14} />
-        </button>
-      </li>
-    ))}
-  </ul>
-);
 
 type Typing = { onDirty?: (dirty: boolean) => void };
 
@@ -333,43 +294,23 @@ function Why({ label, missing, button, busy, onSend, onDirty }: { label: string;
   );
 }
 
-/** Помічники and another виконавець, for whoever leads the document. */
+/** Another виконавець, for whoever leads the document. */
 function PeoplePart({ doc, user, people, busy, act }: Part) {
   const [open, setOpen] = useState(false);
   const [executor, setExecutor] = useState<PersonPick[]>([]);
-  const of = (ids: number[]) => ids.flatMap((id) => people.find((p) => p.id === id) ?? []);
-  const now = doc.helpers.map((p) => p.id);
-  const [helpers, setHelpers] = useState<PersonPick[]>(of(now));
-  const key = now.join();
-  useEffect(() => {
-    setHelpers(of(key ? key.split(",").map(Number) : []));
-    setExecutor([]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc.id, doc.executor?.id, key]);
+  useEffect(() => setExecutor([]), [doc.executor?.id]);
   if (!open)
     return (
       <button type="button" className="btn2" style={{ alignSelf: "flex-start" }} onClick={() => setOpen(true)}>
-        Змінити людей
+        Змінити виконавця
       </button>
     );
-  const others = people.filter((p) => p.id !== doc.executor?.id);
-  const allowed = others.filter((p) => p.role === "user" || (OVERSEER(user) && p.role === "chief" && doc.addressees.some((a) => a.id === p.id)));
-  const same = helpers.map((p) => p.id).sort().join() === [...now].sort().join();
+  const allowed = people.filter((p) => p.id !== doc.executor?.id && (p.role === "user" || (OVERSEER(user) && p.role === "chief" && doc.addressees.some((a) => a.id === p.id))));
   return (
     <section className="do">
-      {doc.state === "work" && (
-        <div className="do-row">
-          <Field label="Помічники" htmlFor="helpers">
-            <PeoplePicker id="helpers" label="Помічники" people={others.filter((p) => p.role === "user")} chosen={helpers} onChange={setHelpers} />
-          </Field>
-          <button type="button" className="btn2" disabled={busy || same} onClick={() => act(() => api.setHelpers(doc.id, helpers.map((p) => p.id)))}>
-            Зберегти
-          </button>
-        </div>
-      )}
       <div className="do-row">
-        <Field label="Інший головний виконавець" htmlFor="other">
-          <PeoplePicker id="other" label="Інший головний виконавець" people={allowed} chosen={executor} onChange={setExecutor} single />
+        <Field label="Новий виконавець" htmlFor="other">
+          <PeoplePicker id="other" label="Новий виконавець" people={allowed} chosen={executor} onChange={setExecutor} single />
         </Field>
         <button type="button" className="btn2" disabled={busy || !executor.length} onClick={() => act(() => api.reassign(doc.id, executor[0].id, null))}>
           Змінити
@@ -393,9 +334,9 @@ type Work = ReturnType<typeof workValues>;
 const sent = (v: Work) => ({ ...v, sheets: v.sheets.trim() ? Number(v.sheets) : null });
 const LABELS: Record<string, string> = { summary: "стислий зміст" };
 
-/** The fields of the виконавець and his помічники, or of the підготовлений's author. No «Зберегти»:
+/** The fields of the виконавець, or of the підготовлений's author. No «Зберегти»:
  *  a field is saved when one leaves it, and only that field goes (redesign.md, rule 4). */
-function WorkPart({ doc, user, people, items, busy, act, main, flush, onSaved }: Part & { main: boolean; flush: { current: () => Promise<boolean> }; onSaved: (d: Doc) => void }) {
+function WorkPart({ doc, user, people, items, busy, act, flush, onSaved }: Part & { flush: { current: () => Promise<boolean> }; onSaved: (d: Doc) => void }) {
   const prepared = doc.kind === "prepared";
   const form = useForm<Work>(workValues(doc));
   const v = form.values;
@@ -493,31 +434,26 @@ function WorkPart({ doc, user, people, items, busy, act, main, flush, onSaved }:
           {linking && <LinkPart doc={doc} people={people} value={v.prepared_id} busy={busy} act={act} onPick={(x) => pick("prepared_id", x)} />}
         </Block>
       )}
-      {main && (
-        <Block n={prepared ? 2 : 3} title="Справа">
-          <CasePart doc={doc} busy={busy} act={act} />
-        </Block>
-      )}
+      <Block n={prepared ? 2 : 3} title="Справа">
+        <CasePart doc={doc} busy={busy} act={act} />
+      </Block>
       <footer className="work-foot">
         <span className="muted" role="status">
           {auto.error ? "" : auto.unsaved ? "Ще не збережено" : "✓ Усе збережено"}
         </span>
         <Problem text={auto.error} />
         <span className="spacer" />
-        {!prepared &&
-          (main ? (
-            <button
-              type="button"
-              className="btn1"
-              disabled={busy}
-              aria-busy={busy}
-              onClick={() => (v.summary.trim() ? act(() => api.complete(doc.id), { text: `${docNo(doc.number)}: виконано`, action: "document_completed" }) : setTried(true))}
-            >
-              Виконано
-            </button>
-          ) : (
-            <span>Завершує головний виконавець, {doc.executor?.name}</span>
-          ))}
+        {!prepared && (
+          <button
+            type="button"
+            className="btn1"
+            disabled={busy}
+            aria-busy={busy}
+            onClick={() => (v.summary.trim() ? act(() => api.complete(doc.id), { text: `${docNo(doc.number)}: виконано`, action: "document_completed" }) : setTried(true))}
+          >
+            Виконано
+          </button>
+        )}
       </footer>
     </div>
   );
@@ -630,8 +566,7 @@ function Facts({ doc, items, editable }: Part & { editable: boolean }) {
           ["Начальник", doc.chief?.name],
         ]
       : [
-          ["Головний виконавець", doc.executor?.name],
-          ["Помічники", doc.helpers.map((p) => p.name).join(", ")],
+          ["Виконавець", doc.executor?.name],
           ["Строк", dmy(dueOf(doc)) + (doc.dept_deadline ? ` (загальний ${dmy(doc.super_deadline)})` : "")],
           ["Зараз у", holder(doc)],
           ["Резолюція", nameOf(items, doc.resolution_id)],

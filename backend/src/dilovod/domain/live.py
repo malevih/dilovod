@@ -49,7 +49,6 @@ ADMIN_ONLY = frozenset(
         AuditAction.PROFILE_CHANGED,  # 1.8: a name in «Користувачі»
         AuditAction.DOCUMENT_ASSIGNED,
         AuditAction.DOCUMENT_REASSIGNED,
-        AuditAction.DOCUMENT_HELPERS,
         AuditAction.DOCUMENT_FILLED,
         AuditAction.DOCUMENT_COMPLETED,
         AuditAction.DOCUMENT_APPROVED,

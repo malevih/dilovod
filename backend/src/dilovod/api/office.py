@@ -93,7 +93,7 @@ def documents(
 def documents_file(actor: CurrentActor, request: Request, wanted: Wanted) -> Response:
     """The same filter, every page."""
     found, _ = _flow(request).find(actor, wanted)
-    header = ["Вид", "№", "Дата", "Стислий зміст", "Виконавець", "Помічники", "Строк", "Справа"]
+    header = ["Вид", "№", "Дата", "Стислий зміст", "Виконавець", "Строк", "Справа"]
     rows = (
         (
             "Підготовлений" if d.kind == "prepared" else "Вхідний",
@@ -101,7 +101,6 @@ def documents_file(actor: CurrentActor, request: Request, wanted: Wanted) -> Res
             f"{d.doc_date:%d.%m.%Y}",
             d.summary,
             d.executor.name if d.executor else "",
-            ", ".join(p.name for p in d.helpers),
             "" if d.kind == "prepared" else f"{d.dept_deadline or d.super_deadline:%d.%m.%Y}",
             d.filing.case_number if d.filing else "",
             d.state_label,

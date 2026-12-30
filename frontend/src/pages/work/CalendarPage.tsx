@@ -72,7 +72,7 @@ export default function CalendarPage({ user }: { user: User }) {
   const byDay = useMemo(() => {
     const map = new Map<string, Doc[]>();
     for (const d of docs) {
-      if (who && d.executor?.id !== who && !d.helpers.some((p) => p.id === who)) continue;
+      if (who && d.executor?.id !== who) continue;
       map.set(dueOf(d), [...(map.get(dueOf(d)) ?? []), d]);
     }
     map.forEach((list) => list.sort(byImportance));
