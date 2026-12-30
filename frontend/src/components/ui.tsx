@@ -1,5 +1,5 @@
 // Small pieces shared by every page; they look exactly like the agreed mockup.
-import { useCallback, useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type HTMLAttributes, type ReactNode } from "react";
 
 /* --- icons (inline SVG: offline, no icon font) ------------------------------------ */
 
@@ -216,6 +216,22 @@ export function Icon({ name, size = 18, width = 2 }: { name: IconName; size?: nu
 }
 
 /* --- buttons ----------------------------------------------------------------------- */
+
+/** Two to four views of one list, as in Еталон: a grey track, the picked one white; the white
+ *  slides to the new pick. */
+export function Seg<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void }) {
+  const at = Math.max(0, options.findIndex((o) => o.value === value));
+  return (
+    <div className="seg2" role="group" aria-label={label} style={{ ["--n" as string]: options.length, ["--at" as string]: at }}>
+      <i aria-hidden="true" />
+      {options.map((o) => (
+        <button key={o.value} type="button" className={o.value === value ? "on" : undefined} aria-pressed={o.value === value} onClick={() => onChange(o.value)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /** The mark: a sheet with lines and the blue stamp (mockup 30.12). Colours from theme.css. */
 export function Logo({ size = 30, draw = false }: { size?: number; draw?: boolean }) {
@@ -434,9 +450,10 @@ export function Modal({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [order] = useState(() => ++opened);
+  const titleId = useId(); // a dialog may open another: each needs its own title id
   const [asking, setAsking] = useState(false);
-  const latest = useRef({ onClose, onSave, dirty, asking });
-  latest.current = { onClose, onSave, dirty, asking };
+  const latest = useRef({ onClose, onSave, dirty });
+  latest.current = { onClose, onSave, dirty };
   const tryClose = useCallback(() => {
     if (latest.current.dirty) setAsking(true);
     else latest.current.onClose();
@@ -456,8 +473,7 @@ export function Modal({
       if (order !== Math.max(...openModals)) return;
       if (e.key === "Escape") {
         e.preventDefault();
-        if (latest.current.asking) setAsking(false);
-        else tryClose();
+        tryClose();
         return;
       }
       if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && latest.current.onSave) {
@@ -494,12 +510,12 @@ export function Modal({
   }, [dirty]);
 
   return (
-    <div className="overlay">
-      <div className="overlay-bg" onClick={() => !asking && tryClose()} aria-hidden="true" />
-      <div ref={box} className="dialog" role={role} aria-modal="true" aria-labelledby="dialog-title" style={{ maxWidth: width }} tabIndex={-1}>
+    <div className={role === "alertdialog" ? "overlay center" : "overlay"}>
+      <div className="overlay-bg" onClick={tryClose} aria-hidden="true" />
+      <div ref={box} className="dialog" role={role} aria-modal="true" aria-labelledby={titleId} style={{ maxWidth: width }} tabIndex={-1}>
         <div className="dialog-head">
           <div style={{ flex: 1 }}>
-            <h2 id="dialog-title">{title}</h2>
+            <h2 id={titleId}>{title}</h2>
             {subtitle && <p>{subtitle}</p>}
           </div>
           <button type="button" className="x" aria-label="Закрити" onClick={tryClose}>
@@ -507,21 +523,30 @@ export function Modal({
           </button>
         </div>
         <div className="dialog-body">{children}</div>
-        {asking ? (
-          <div className="dialog-foot ask-close" role="alert">
-            <b>Закрити без збереження?</b>
-            <span className="spacer" />
-            <button type="button" className="btn2" autoFocus onClick={() => setAsking(false)}>
-              Ні, повернутися
-            </button>
-            <button type="button" className="btn-danger btn1" onClick={() => onClose()}>
-              Закрити
-            </button>
-          </div>
-        ) : (
-          footer && <div className="dialog-foot">{footer}</div>
-        )}
+        {footer && <div className="dialog-foot">{footer}</div>}
       </div>
+      {/* in front of the form, not under it: the question must be where the eyes are (30.12) */}
+      {asking && (
+        <Modal
+          title="Закрити без збереження?"
+          role="alertdialog"
+          width={420}
+          onClose={() => setAsking(false)}
+          footer={
+            <>
+              <span className="spacer" />
+              <button type="button" className="btn2" autoFocus onClick={() => setAsking(false)}>
+                Ні, повернутися
+              </button>
+              <button type="button" className="btn1 btn-danger" onClick={() => onClose()}>
+                Закрити
+              </button>
+            </>
+          }
+        >
+          <p style={{ margin: 0 }}>Введене не збережеться.</p>
+        </Modal>
+      )}
     </div>
   );
 }

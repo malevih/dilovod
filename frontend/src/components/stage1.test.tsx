@@ -21,6 +21,18 @@ function Form({ onClose }: { onClose: () => void }) {
 }
 
 describe("rule 8: a modal asks only when something changed", () => {
+  it("the question is a dialog in front; Esc there keeps the form", async () => {
+    const onClose = vi.fn();
+    render(<Form onClose={onClose} />);
+    await userEvent.type(screen.getByLabelText("Вх. №"), "1");
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    expect(document.activeElement?.textContent).toBe("Ні, повернутися");
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("Esc on an untouched form closes at once", async () => {
     const onClose = vi.fn();
     render(<Form onClose={onClose} />);
@@ -42,13 +54,13 @@ describe("rule 8: a modal asks only when something changed", () => {
     const { container } = render(<Form onClose={onClose} />);
     await userEvent.type(screen.getByLabelText("Вх. №"), "1246");
     fireEvent.click(container.querySelector(".overlay-bg")!);
-    expect(screen.getByText("Закрити без збереження?")).toBeTruthy();
+    expect(screen.getByRole("alertdialog", { name: "Закрити без збереження?" })).toBeTruthy();
     expect(onClose).not.toHaveBeenCalled();
     await userEvent.click(screen.getByText("Ні, повернутися"));
     expect(screen.queryByText("Закрити без збереження?")).toBeNull();
     expect((screen.getByLabelText("Вх. №") as HTMLInputElement).value).toBe("1246");
     await userEvent.keyboard("{Escape}");
-    await userEvent.click(within(container.querySelector<HTMLElement>(".ask-close")!).getByRole("button", { name: "Закрити" }));
+    await userEvent.click(within(screen.getByRole("alertdialog")).getAllByRole("button", { name: "Закрити" }).pop()!);
     expect(onClose).toHaveBeenCalledOnce();
   });
 

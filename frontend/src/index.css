@@ -718,3 +718,17 @@ a.irow:hover { background: var(--panel-2); transition: none; }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 @keyframes stamp { from { opacity: 0; transform: scale(1.8); } }
 .tbl tbody tr.picked td { background: var(--hover); }
+
+/* 30.12: one line per row; long text ends in «…», the whole of it in the tooltip */
+.tbl td { white-space: nowrap; }
+.tbl .cut { display: block; max-width: 420px; overflow: hidden; text-overflow: ellipsis; }
+.who-link { border: 0; background: none; padding: 0; font: inherit; color: var(--ink); cursor: pointer; background-image: linear-gradient(var(--ink), var(--ink)); background-size: 0 1px; background-position: 0 100%; background-repeat: no-repeat; transition: background-size var(--t) var(--ease); }
+.who-link:hover { background-size: 100% 1px; }
+.filter-chip { display: inline-flex; align-items: center; gap: 2px; height: 32px; padding: 0 2px 0 10px; border: 1px solid var(--ink); font-size: 14px; animation: pop 180ms var(--ease); }
+
+/* the views switch «Вхідні · Підготовлені» (Еталон's Seg, our corners) */
+.seg2 { position: relative; display: inline-grid; grid-template-columns: repeat(var(--n), 1fr); padding: 3px; background: var(--hover); }
+.seg2 i { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n)); background: var(--panel); box-shadow: 0 1px 2px var(--shade); transform: translateX(calc(var(--at) * 100%)); transition: transform var(--t) var(--ease); }
+.seg2 button { position: relative; height: 32px; padding: 0 14px; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 500; color: var(--ink-2); cursor: pointer; }
+.seg2 button.on { color: var(--ink); font-weight: 600; }
+.overlay.center { align-items: center; }
