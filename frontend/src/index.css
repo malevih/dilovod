@@ -469,12 +469,13 @@ input::placeholder { color: var(--ink-3); opacity: 1; }
    sheet and leaves the sign-in with a manila spine. Behind: a living journal and the big word. */
 .login3 { position: relative; min-height: 100%; overflow: hidden; background: var(--desk); display: flex; align-items: center; justify-content: center; padding: 96px 16px; }
 .login3-desk { position: absolute; inset: 0; pointer-events: none; }
-.login3-journal { position: absolute; left: 0; right: 0; top: 0; animation: journal 80s linear infinite; }
-@keyframes journal { from { transform: translateY(-50%); } }
+/* it moves once and stops, and waits while the window is not looked at or someone signs in */
+.login3-journal { position: absolute; left: 0; right: 0; top: -308px; animation: journal 14s 900ms cubic-bezier(0.2, 0.6, 0.2, 1) both; }
+.login3.still .login3-journal { animation-play-state: paused; }
+@keyframes journal { from { transform: none; } to { transform: translateY(308px); } }
 .login3-row { display: grid; grid-template-columns: 150px 90px 300px 260px 1fr; gap: 24px; padding: 0 56px; height: 44px; align-items: center; border-bottom: 1px solid var(--desk-line); color: var(--desk-text); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .login3-fade { position: absolute; inset: 0; background: linear-gradient(var(--desk) 0, transparent 22%, transparent 60%, var(--desk) 88%); }
-.login3-word { position: absolute; left: 0; bottom: -80px; font-size: 360px; font-weight: 700; letter-spacing: -0.045em; line-height: 1; color: var(--desk-word); white-space: nowrap; animation: word 40s ease-in-out infinite alternate; }
-@keyframes word { from { transform: translateX(-2%); } to { transform: translateX(-22%); } }
+.login3-word { position: absolute; left: 0; bottom: -80px; font-size: 360px; font-weight: 700; letter-spacing: -0.045em; line-height: 1; color: var(--desk-word); white-space: nowrap; }
 .login3-brand { position: absolute; left: 56px; top: 48px; display: flex; align-items: center; gap: 12px; color: var(--panel); }
 .login3-brand b { font-size: 18px; }
 .login3-version { position: absolute; right: 32px; top: 52px; font-size: 13px; color: var(--ink-3); }
@@ -538,6 +539,7 @@ input::placeholder { color: var(--ink-3); opacity: 1; }
 .tbl tbody tr.row-in td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .assign-list { display: flex; flex-direction: column; gap: 12px; }
 .assign-card { background: var(--panel); border: 1px solid var(--wait); border-left: 4px solid var(--wait); padding: 14px 18px; display: flex; flex-direction: column; gap: 12px; animation: rise var(--t) var(--ease); }
+.assign-card.check { border-color: var(--line-strong); border-left-color: var(--ink); }
 .assign-card header { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
 .assign-card header .docno { font-size: 16px; }
 .assign-people { display: flex; flex-wrap: wrap; gap: 6px; }

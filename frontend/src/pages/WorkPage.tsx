@@ -3,7 +3,7 @@
    stage1-shell.md. Who may do what is decided by the server; the buttons here only hide what
    certainly would be refused. */
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { api, type UndoAction, type CaseCard, type CaseRow, type DictionaryItem, type Doc, type DocFields, type Location, type Person, type PersonPick, type User } from "../api";
 import { DataTable, type Column } from "../components/DataTable";
 import { DateField, Field, NumberField, TextField } from "../components/form";
@@ -100,14 +100,14 @@ export default function WorkPage({ user, view }: { user: User; view: View }) {
   const [failed, setFailed] = useState("");
   const [open, setOpen] = useState<Doc | null>(null);
   const [adding, setAdding] = useState(false);
-  const [who, setWho] = useState<Person | null>(null);
+  // in the address: it stays when another page opens «Документи», on reload and on «Назад»
+  const [params, setParams] = useSearchParams();
+  const who = lists?.people.find((p) => p.id === Number(params.get("who"))) ?? null;
+  const setWho = (p: Person | null) => setParams(p ? { who: String(p.id) } : {});
   const [fresh, setFresh] = useState<number | null>(null); // the row just registered flows in
   const [stamp, setStamp] = useState(0); // a change in a card: the calendar asks again
   const navigate = useNavigate();
-  const showPerson = (p: Person) => {
-    setWho(p);
-    navigate("/dokumenty");
-  };
+  const showPerson = (p: Person) => navigate(`/dokumenty?who=${p.id}`);
 
   const reload = useCallback(async () => {
     try {
@@ -253,12 +253,33 @@ function Register({ lists, onRegistered }: { lists: Lists; onRegistered: (d: Doc
 /** Начальник: the documents that wait for him to pick the executor (stage2-roles.md, rules 4–5). */
 function Assign({ user, lists, onChanged, onOpen, onPerson }: { user: User; lists: Lists; onChanged: () => Promise<void>; onOpen: (d: Doc) => void; onPerson: (p: Person) => void }) {
   const waiting = lists.docs.filter((d) => d.kind === "incoming" && d.state === "unassigned" && d.addressees.some((a) => a.id === user.id));
+  const check = lists.docs.filter((d) => d.state === "review" && d.chief?.id === user.id && d.executor?.id !== user.id);
   const people = lists.people.filter((p) => p.role === "user");
   const load = (p: Person) => lists.docs.filter((d) => d.executor?.id === p.id && d.state === "work").length;
   const [pick, setPick] = useState<{ doc: number; person: Person } | null>(null);
   return (
     <>
-      {waiting.length === 0 ? (
+      {check.length > 0 && (
+        <div className="assign-list">
+          {check.map((d) => (
+            <article key={d.id} className="assign-card check">
+              <header>
+                <button type="button" className="who-link docno" onClick={() => onOpen(d)}>
+                  Вхідний {docNo(d.number)} від {dmy(d.doc_date)}
+                </button>
+                {d.urgent && <Urgent />}
+                <span className="muted">
+                  {d.executor?.name} виконав · {d.summary}
+                </span>
+                <button type="button" className="btn2 small" style={{ marginLeft: "auto" }} onClick={() => onOpen(d)}>
+                  Перевірити
+                </button>
+              </header>
+            </article>
+          ))}
+        </div>
+      )}
+      {waiting.length === 0 && check.length > 0 ? null : waiting.length === 0 ? (
         <section className="card table-empty" style={{ padding: 20 }}>
           Усе розписано. Нові документи з'являться тут, щойно суперначальник розпише їх на вас.
         </section>
@@ -545,10 +566,10 @@ function DocDialog({ doc, user, lists, mine, onClose, onChanged }: { doc: Doc; u
   const report = useCallback<Report>((part, dirty) => setParts((p) => (p[part] === dirty ? p : { ...p, [part]: dirty })), []);
   const { offer } = useUndo();
   // the executor's fields still on their way are saved before any other action
-  const flush = useRef<() => Promise<void>>(async () => undefined);
+  const flush = useRef<() => Promise<boolean>>(async () => true);
   const act: Act = async (call, undo) => {
     await run(async () => {
-      await flush.current();
+      if (!(await flush.current())) return; // not saved, the reason is by the fields: nothing goes on with old data
       const after = await call();
       await onChanged(after ? after : undefined);
       if (undo) offer({ ...undo, doc: doc.id, after: (d) => (d ? onChanged(d) : onClose()) });
@@ -591,7 +612,7 @@ function DocDialog({ doc, user, lists, mine, onClose, onChanged }: { doc: Doc; u
       )}
       {doc.state === "unassigned" && leads && <AssignBox doc={doc} user={user} people={lists.people} busy={busy} act={act} report={report} />}
       {editable && <WorkBox doc={doc} user={user} lists={lists} mine={mine} busy={busy} act={act} report={report} flush={flush} />}
-      {doc.state !== "work" && !editable && <ReadOnly doc={doc} items={items} prepared={[...lists.docs, ...mine].find((d) => d.id === doc.prepared_id)} />}
+      {!editable && <ReadOnly doc={doc} items={items} prepared={[...lists.docs, ...mine].find((d) => d.id === doc.prepared_id)} />}
       {doc.state === "review" && leads && !executor && <ReviewBox doc={doc} busy={busy} act={act} report={report} />}
       {(doc.state === "work" || doc.state === "review") && leads && <ReassignBox doc={doc} user={user} people={lists.people} busy={busy} act={act} report={report} />}
       {doc.state === "closed" && leads && <ReopenBox doc={doc} busy={busy} act={act} report={report} />}
@@ -730,14 +751,19 @@ const workValues = (doc: Doc) => ({
 });
 
 /** The executor's form (incoming «В роботі») or the author's (prepared). */
-function WorkBox({ doc, user, lists, mine, busy, act, report, flush }: { doc: Doc; user: User; lists: Lists; mine: Doc[]; busy: boolean; act: Act; report: Report; flush: { current: () => Promise<void> } }) {
+function WorkBox({ doc, user, lists, mine, busy, act, report, flush }: { doc: Doc; user: User; lists: Lists; mine: Doc[]; busy: boolean; act: Act; report: Report; flush: { current: () => Promise<boolean> } }) {
   const prepared = doc.kind === "prepared";
   const form = useForm(workValues(doc));
   const v = form.values;
+  const { say } = useUndo();
   // no «Зберегти»: a field is saved when one leaves it (stage2-roles.md, rules 6–7)
   const save = useCallback(
-    (x: WorkValues) => (prepared ? api.editPrepared(doc.id, { doc_date: x.date, chief_id: x.chief, ...fieldsOf(x, prepared) }) : api.fill(doc.id, fieldsOf(x, prepared))),
-    [doc.id, prepared],
+    (x: WorkValues) =>
+      (prepared ? api.editPrepared(doc.id, { doc_date: x.date, chief_id: x.chief, ...fieldsOf(x, prepared) }) : api.fill(doc.id, fieldsOf(x, prepared))).catch((e) => {
+        say(`${docNo(doc.number)}: не збережено. ${message(e)}`); // seen even if the card is closed by now
+        throw e;
+      }),
+    [doc.id, doc.number, prepared, say],
   );
   const auto = useAutosave(v, save);
   const { reset } = form;

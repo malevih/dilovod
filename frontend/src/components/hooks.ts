@@ -41,10 +41,11 @@ export function useAction() {
 
 /** Saves when one leaves a field (stage2-roles.md, rules 6–7): only what differs from the last
  *  saved values, so leaving an untouched field sends nothing. Saves go one after another, in
- *  order: leaving two fields quickly loses neither. */
+ *  order: leaving two fields quickly loses neither. commit() says whether the values are on the
+ *  server: an action after it («Виконано») must not go on with the old ones. */
 export function useAutosave<T>(values: T, save: (values: T) => Promise<unknown>) {
   const saved = useRef(JSON.stringify(values));
-  const queue = useRef<Promise<void>>(Promise.resolve());
+  const queue = useRef<Promise<boolean>>(Promise.resolve(true));
   const [error, setError] = useState("");
   const commit = useCallback(
     (next: T = values) => {
@@ -54,10 +55,14 @@ export function useAutosave<T>(values: T, save: (values: T) => Promise<unknown>)
       queue.current = queue.current
         .then(() => save(next))
         .then(
-          () => setError(""),
+          () => {
+            setError("");
+            return true;
+          },
           (e) => {
             saved.current = ""; // not saved: the next leave tries again
             setError(message(e));
+            return false;
           },
         );
       return queue.current;

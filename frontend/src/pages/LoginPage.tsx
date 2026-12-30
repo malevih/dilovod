@@ -1,6 +1,6 @@
 /* Sign-in page (stage1-shell.md, rule 7; login 14 on the design canvas, 30.12): a case on a dark
    desk; its cover swings round behind the sheet, leaving the sign-in. */
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError, type User } from "../api";
 import { ClearButton, Icon, Logo, Spinner } from "../components/ui";
 import { VersionPill } from "../components/Version";
@@ -9,7 +9,7 @@ import { VersionPill } from "../components/Version";
 const WHO = ["Коваль Д.", "Ткач О.", "Мельник А.", "Шевченко А.", "Бондар І.", "Савчук Т.", "Гнатюк В."];
 const RES = ["До виконання", "Доповісти", "До відома", "Опрацювати", "Підготувати відповідь"];
 const FROM = ["Міністерство оборони", "Генеральний штаб", "Командування СП", "Головне управління", "в/ч А0000", "Кабінет Міністрів"];
-const JOURNAL = Array.from({ length: 40 }, (_, i) => [`вх. № ${1300 - i}`, `${String(((i * 7) % 28) + 1).padStart(2, "0")}.12`, FROM[i % FROM.length], RES[(i * 3) % RES.length], WHO[(i * 5) % WHO.length]]);
+const JOURNAL = Array.from({ length: 34 }, (_, i) => [`вх. № ${1300 - i}`, `${String(((i * 7) % 28) + 1).padStart(2, "0")}.12`, FROM[i % FROM.length], RES[(i * 3) % RES.length], WHO[(i * 5) % WHO.length]]);
 
 export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }) {
   const [login, setLogin] = useState("");
@@ -20,6 +20,20 @@ export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }
   const [busy, setBusy] = useState(false);
   // the cover is out of the way at once when someone starts typing: no waiting for the motion
   const [open, setOpen] = useState(false);
+
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    const look = () => setAway(document.hidden || !document.hasFocus());
+    look();
+    document.addEventListener("visibilitychange", look);
+    window.addEventListener("focus", look);
+    window.addEventListener("blur", look);
+    return () => {
+      document.removeEventListener("visibilitychange", look);
+      window.removeEventListener("focus", look);
+      window.removeEventListener("blur", look);
+    };
+  }, []);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -34,10 +48,10 @@ export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }
   };
 
   return (
-    <div className="login3">
+    <div className={open || away ? "login3 still" : "login3"}>
       <div className="login3-desk" aria-hidden="true">
         <div className="login3-journal">
-          {[...JOURNAL, ...JOURNAL].map((r, i) => (
+          {JOURNAL.map((r, i) => (
             <div key={i} className="login3-row">
               {r.map((c, j) => (
                 <span key={j}>{c}</span>
