@@ -113,6 +113,17 @@ def committing_sessions(engine: Engine) -> Iterator[sessionmaker[Session]]:
 # filled (tests/api/office.py); here, not in tests/api/conftest.py: one conftest name for mypy
 
 
+@pytest.fixture(autouse=True)
+def _early_day(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The scenarios have fixed dates (27.01.2027) and register overdue documents: for the
+    «not past» rule it is always autumn 2026, so they do not start failing one day."""
+    from datetime import date
+
+    from dilovod.infrastructure.db.documents import Documents
+
+    monkeypatch.setattr(Documents, "today", lambda _: date(2026, 10, 1))
+
+
 @pytest.fixture
 def office(committing_sessions: sessionmaker[Session]) -> Iterator[Office]:
     # imported here: tests/api is on the path only for the tests there, and the app only after

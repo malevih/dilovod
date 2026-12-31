@@ -198,7 +198,7 @@ function AssignPart({ doc, user, people, busy, act }: Part) {
   const text = q.trim().toLowerCase();
   const free = people.filter((p) => p.role === "user" && p.name.toLowerCase().includes(text)).sort((a, b) => a.load - b.load || a.name.localeCompare(b.name, "uk"));
   const most = Math.max(5, ...people.map((p) => p.load));
-  const today = todayIso();
+  const from = [todayIso(), doc.doc_date].sort()[1]; // the server's rule: not past, not before the document
   return (
     <section className="do">
       <header>
@@ -224,7 +224,7 @@ function AssignPart({ doc, user, people, busy, act }: Part) {
       </div>
       {picked && (
         <div className="do-row">
-          <DateField label="Строк відділу" value={deadline} onChange={setDeadline} min={today < doc.super_deadline ? today : undefined} max={doc.super_deadline} shortcuts={false} />
+          <DateField label="Строк відділу" value={deadline} onChange={setDeadline} min={from < doc.super_deadline ? from : doc.super_deadline} max={doc.super_deadline} shortcuts={false} />
           <button
             type="button"
             className="btn1"
