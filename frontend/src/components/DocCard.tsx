@@ -546,14 +546,27 @@ function CasePart({ doc, busy, act }: { doc: Doc; busy: boolean; act: Act }) {
   const [fresh, setFresh] = useState(false);
   const [number, setNumber] = useState("");
   const [title, setTitle] = useState("");
+  const [editing, setEditing] = useState(false);
   const now = doc.filing?.case_id;
   useEffect(() => {
+    setEditing(false);
     api.caseChoices().then(setChoices, () => setChoices([]));
     setFresh(false);
     setNumber("");
     setTitle("");
   }, [doc.id, now]);
   const file = (body: Parameters<typeof api.fileDocument>[1]) => act(() => api.fileDocument(doc.id, body), { text: "Долучено до справи", action: "document_filed" });
+  if (doc.filing && !editing)
+    return (
+      <p className="filed">
+        <b>
+          {doc.filing.case_number} {doc.filing.case_title}
+        </b>
+        <button type="button" className="btn2 small" disabled={busy} onClick={() => setEditing(true)}>
+          Змінити
+        </button>
+      </p>
+    );
   return (
     <>
       <Field label="Долучити до справи" htmlFor={uid + "c-pick"}>

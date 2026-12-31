@@ -456,3 +456,25 @@ it("«Реєстр» says where in the справа the paper is (rule 4)", asyn
   expect(first).toContain("У справі");
   expect(second).toContain("01-07 · без тому");
 });
+
+it("a filed paper is text; the boxes open by «Змінити» and close once saved (rule 9)", async () => {
+  server([]);
+  const entry = { document_id: 7, number: "77", doc_date: "2026-12-01", summary: "Наказ", volume: 1, sheets: "4-6", location: "in_case", location_label: "У справі" };
+  const one = { id: 1, number: "01-07", title: "Накази", classification_id: null, responsible: koval, count: 1, waiting: 0 };
+  vi.spyOn(api, "cases").mockResolvedValue([one] as never);
+  vi.spyOn(api, "caseCard").mockResolvedValue({ ...one, entries: [entry] } as never);
+  const fill = vi.spyOn(api, "fillFiling").mockResolvedValue(undefined as never);
+  mount(<CasesPage user={koval as unknown as User} />);
+  await screen.findByText("4-6");
+  expect(screen.queryByLabelText("Том, № 77")).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Змінити, № 77" }));
+  await userEvent.type(screen.getByLabelText("Том, № 77"), "9{Escape}");
+  expect(fill).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", { name: "Змінити, № 77" }));
+  const volume = screen.getByLabelText("Том, № 77");
+  expect(volume).toHaveProperty("value", "1"); // the cancelled «9» is gone
+  await userEvent.clear(volume);
+  await userEvent.type(volume, "2{Enter}");
+  expect(fill).toHaveBeenCalledWith(7, 2, "4-6", "in_case");
+  await waitFor(() => expect(screen.queryByLabelText("Том, № 77")).toBeNull());
+});

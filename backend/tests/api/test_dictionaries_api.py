@@ -43,7 +43,7 @@ def _add(client: TestClient, kind: str, name: str) -> int:
 def test_admin_adds_everyone_reads(people: dict[str, TestClient]) -> None:
     root, anna = people["root"], people["anna"]
     _add(root, "resolution", "  До виконання  ")
-    [item] = anna.get("/api/dictionaries").json()
+    [item] = [i for i in anna.get("/api/dictionaries").json() if i["kind"] == "resolution"]
     assert (item["kind"], item["name"], item["active"]) == ("resolution", "До виконання", True)
     refused = anna.post("/api/dictionaries", json={"kind": "resolution", "name": "Доповісти"})
     assert refused.status_code == 403

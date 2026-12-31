@@ -727,11 +727,13 @@ input:placeholder-shown { text-overflow: ellipsis; }
 .case-head { flex: none; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 0 10px 0 24px; }
 .case-head h2 { min-width: 0; font-size: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .case-head .muted { white-space: nowrap; }
-.filing { display: grid; grid-template-columns: 60px 104px 1fr; gap: 6px; }
-.filing .input, .filing select:not([class]) { height: 36px; padding: 0 12px; border-color: var(--line); }
-.filing-head { display: grid; grid-template-columns: 60px 104px 1fr; gap: 6px; }
-.filing-head > * { padding-left: 13px; }
-.filing.unfilled .input:placeholder-shown { border-color: var(--ink); }
+.filing { display: grid; grid-template-columns: 56px 80px 1fr 118px; gap: 6px; align-items: center; min-height: 36px; }
+.filing .input, .filing select:not([class]) { height: 36px; min-width: 0; padding: 0 10px; border-color: var(--line); }
+.filing-head { display: grid; grid-template-columns: 56px 80px 1fr 118px; gap: 6px; }
+.filing > .btn2 { justify-self: end; }
+.filing select:not([class]) { padding-right: 24px; background-position: right 9px center; }
+.filing-do { display: flex; align-items: center; justify-content: flex-end; }
+.filed { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin: 0; }
 
 /* «Дошка» */
 .board { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 12px; animation: swap 280ms var(--ease); }
@@ -896,6 +898,9 @@ input:placeholder-shown { text-overflow: ellipsis; }
   .fill > .tbl-scroll, .work-rows { flex: none; max-height: 70vh; }
 }
 
+/* the lists people pick from, side by side */
+.lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); align-items: start; gap: 16px; }
+.lists > section { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
 /* ── the first trial (docs/contracts/first-trial.md) ── */
 .do-more { display: flex; flex-wrap: wrap; gap: 8px; }
 .do-more:empty { display: none; }

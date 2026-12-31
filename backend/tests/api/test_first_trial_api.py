@@ -7,7 +7,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from office import Office
+from sqlalchemy import Engine, text
 from test_redesign_api import TODAY, _register, _titles
 
 from dilovod.api.server import read_status
@@ -84,3 +87,22 @@ def test_a_broken_status_file_is_no_data(tmp_path: Path, content: str) -> None:
     file.write_text("\ufeff" + json.dumps({"updated_at": now, "backups": 4}), encoding="utf-8")
     status = read_status(file)
     assert status is not None and status.backups == 4
+
+
+def test_the_four_grades_are_there_from_the_start_and_only_once(engine: Engine) -> None:
+    """Rule 10; one the office already had, in another case, is not doubled."""
+    with engine.connect() as connection:
+        config = Config(str(Path(__file__).parents[2] / "alembic.ini"))
+        config.attributes["connection"] = connection
+        connection.execute(text("DELETE FROM dictionary_items"))
+        connection.execute(
+            text("INSERT INTO dictionary_items (kind, name) VALUES ('classification', 'дск')")
+        )
+        command.downgrade(config, "c41f0a7d2b68")
+        command.upgrade(config, "head")
+        found = connection.scalars(
+            text("SELECT name FROM dictionary_items WHERE kind = 'classification' ORDER BY name")
+        ).all()
+        connection.execute(text("DELETE FROM dictionary_items"))
+        connection.commit()
+    assert found == ["дск", "Не таємно", "Таємно", "Цілком таємно"]
