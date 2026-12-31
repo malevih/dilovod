@@ -271,3 +271,20 @@ it("a new document the filter hides is still one click away", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Відкрити № 1300" }));
   expect(card().getByRole("heading", { name: "Новий" })).toBeTruthy();
 });
+
+it("the deadline is neither past nor before the document's date", async () => {
+  server([doc({ state: "unassigned", executor: null, chief: null, doc_date: addDays(todayIso(), -5), super_deadline: addDays(todayIso(), 5) })]);
+  app(bondar);
+  const type = async (label: RegExp, days: number) => {
+    const box = screen.getByLabelText(label, { selector: "input" });
+    await userEvent.clear(box);
+    await userEvent.type(box, dmy(addDays(todayIso(), days)));
+    await userEvent.tab();
+  };
+  await type(/^Строк/, -1);
+  expect(screen.getByText(`Не раніше ${dmy(todayIso())}`)).toBeTruthy();
+  await type(/^Строк/, 3);
+  await type(/^Дата/, 4); // the document's date moved past the deadline already picked
+  await userEvent.click(screen.getByRole("button", { name: /Зареєструвати/ }));
+  expect(screen.getByText(`Не раніше ${dmy(addDays(todayIso(), 4))}`)).toBeTruthy();
+});

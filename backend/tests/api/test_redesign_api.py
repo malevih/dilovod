@@ -7,10 +7,14 @@ from io import BytesIO
 from typing import Any
 from zoneinfo import ZoneInfo
 
+import pytest
+from httpx2 import Response
 from office import Office
 from openpyxl import load_workbook
 from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
+
+from dilovod.infrastructure.db.documents import Documents
 
 TODAY = datetime.now(ZoneInfo("Europe/Kyiv")).date()  # the office's day, wherever the tests run
 
@@ -191,6 +195,44 @@ def test_14_who_hears_what(office: Office) -> None:
     assert _titles(office, "melnyk")[0] == "Коваль А. виконав документ"
     office.ok("melnyk", "post", f"{url}/return", text="додайте перелік")
     assert _titles(office, "koval")[0] == "Повернули: додайте перелік"
+
+
+def test_9_a_deadline_is_not_past_and_the_departments_is_within(
+    office: Office, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(Documents, "today", lambda _: TODAY)
+
+    def register(due: int, dated: int = -5) -> Response:
+        return office.ask(
+            "bondar",
+            "post",
+            "/api/documents",
+            number=f"{due}/{dated}",
+            doc_date=(TODAY + timedelta(days=dated)).isoformat(),
+            super_deadline=(TODAY + timedelta(days=due)).isoformat(),
+            addressee_ids=[office.ids["melnyk"]],
+        )
+
+    def assign(doc: int, due: int) -> int:
+        day = (TODAY + timedelta(days=due)).isoformat()
+        url = f"/api/documents/{doc}/assign"
+        body = {"executor_id": office.ids["koval"], "dept_deadline": day}
+        return office.ask("melnyk", "post", url, **body).status_code
+
+    assert "раніше за сьогодні" in register(-1).json()["detail"]
+    assert register(1, dated=2).status_code == 400  # before the document itself
+    assert register(0, dated=0).status_code == 201  # the same day is allowed
+    doc = register(5).json()["id"]
+    assert [assign(doc, d) for d in (-1, 6, 5)] == [400, 400, 200]
+    assert assign(register(5, dated=3).json()["id"], 2) == 400  # before the document's date
+    late = _overdue(office)
+    assert [assign(late, d) for d in (-4, -2, -3)] == [400, 400, 200]  # only the суперначальник's
+
+
+def _overdue(office: Office) -> int:
+    with pytest.MonkeyPatch.context() as before:
+        before.setattr(Documents, "today", lambda _: TODAY - timedelta(days=9))
+        return _register(office, "melnyk", number="old", due=-3)
 
 
 def test_14_reminders_once_per_deadline(office: Office) -> None:

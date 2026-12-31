@@ -183,6 +183,13 @@ def register(
     return _with_fields(document, actor, _checked_fields(Fields(summary=summary), prepared=False))
 
 
+def not_past(deadline: date | None, today: date, limit: date | None = None) -> None:
+    """A deadline given now is today or later. ``limit`` (the суперначальник's) always fits: when
+    it is over already, the відділ's can only be the same."""
+    if deadline is not None and deadline < min(today, limit or today):
+        raise InputError("Строк не може бути раніше за сьогодні.")
+
+
 def mark_urgent(document: Document, actor: Actor, urgent: bool) -> Document:
     """Only the суперначальник, only an incoming one; a closed one keeps its mark."""
     if actor.role not in _OVERSEERS:
@@ -374,6 +381,8 @@ def _with_executor(
     if dept_deadline is not None and dept_deadline > document.super_deadline:
         limit = f"{document.super_deadline:%d.%m.%Y}"
         raise InputError(f"Строк відділу не може бути пізніше за {limit}.")
+    if dept_deadline is not None and dept_deadline < document.doc_date:
+        raise InputError("Строк відділу не може бути раніше за дату документа.")
     return replace(
         document,
         executor=executor,

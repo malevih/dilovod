@@ -130,6 +130,7 @@ class DocumentFlow:
             )
             if resolution_id is not None:
                 _check_item(session, Kind.RESOLUTION, resolution_id, "резолюцію")
+            rules.not_past(super_deadline, documents.today())
             document = documents.add(
                 rules.register(
                     actor, number, doc_date, resolution_id, super_deadline, people, urgent, summary
@@ -192,7 +193,7 @@ class DocumentFlow:
                 before,
                 actor,
                 _executor(session, executor_id),
-                dept_deadline,
+                _not_past(session, before, dept_deadline),
             ),
             _said_assigned,
         )
@@ -205,7 +206,10 @@ class DocumentFlow:
             actor,
             AuditAction.DOCUMENT_REASSIGNED,
             lambda session, before: rules.reassign(
-                before, actor, _executor(session, executor_id), dept_deadline
+                before,
+                actor,
+                _executor(session, executor_id),
+                _not_past(session, before, dept_deadline),
             ),
             lambda before, after: f"{_name(before.executor)} → {_said_assigned(before, after)}",
         )
@@ -315,6 +319,11 @@ def _executor(
     if person is None:
         raise InputError(missing)
     return person
+
+
+def _not_past(session: Session, document: Document, deadline: date | None) -> date | None:
+    rules.not_past(deadline, Documents(session).today(), document.super_deadline)
+    return deadline
 
 
 def _ring(

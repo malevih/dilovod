@@ -10,7 +10,7 @@ import { useAction, useForm, useOffice } from "../../components/hooks";
 import { PeoplePicker } from "../../components/PeoplePicker";
 import { useUndo } from "../../components/Undo";
 import { Loading, Pager, SearchBox, Strip } from "../../components/ui";
-import { addDays, docNo, todayIso } from "../../lib";
+import { addDays, dmy, docNo, todayIso } from "../../lib";
 import { usePagedDocs } from "./usePagedDocs";
 
 const TABS: [DocTab, string][] = [
@@ -122,10 +122,11 @@ function Register({ people, items, onRegistered }: Lists & { onRegistered: (d: D
   const { busy, error, run } = useAction();
   const { offer } = useUndo();
   const [tried, setTried] = useState(false);
+  const from = v.date > todayIso() ? v.date : todayIso(); // the earliest deadline: not past, not before the document
   const lost = (missing: boolean, text: string) => (tried && missing ? text : "");
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!v.number.trim() || !v.date || !v.deadline || !v.to.length) {
+    if (!v.number.trim() || !v.date || !v.deadline || v.deadline < from || !v.to.length) {
       setTried(true);
       return;
     }
@@ -170,7 +171,7 @@ function Register({ people, items, onRegistered }: Lists & { onRegistered: (d: D
         Терміново
         <i aria-hidden="true" />
       </button>
-      <DateField label="Строк" required value={v.deadline} onChange={(x) => form.set("deadline", x)} min={v.date || undefined} missing={lost(!v.deadline, "Вкажіть строк")} days={[1, 3, 10, 30]} shortcuts={false} />
+      <DateField label="Строк" required value={v.deadline} onChange={(x) => form.set("deadline", x)} min={from} missing={lost(!v.deadline || v.deadline < from, v.deadline ? `Не раніше ${dmy(from)}` : "Вкажіть строк")} days={[1, 3, 10, 30]} shortcuts={false} />
       <Problem text={error} />
       <button className="btn1 big" disabled={busy} aria-busy={busy}>
         <span>Зареєструвати</span>
