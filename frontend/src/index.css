@@ -944,3 +944,11 @@ input:placeholder-shown { text-overflow: ellipsis; }
 }
 /* in a narrow month the № and what it is about matter more than who; the name is in the table under it */
 @media (max-width: 1500px) { .month .event small { display: none; } }
+
+/* «Сеанс завершено» over the page */
+.session-over { max-width: 420px; margin-top: 150px; padding: 32px; display: flex; flex-direction: column; align-items: stretch; gap: 14px; }
+.session-over > .empty-icon { align-self: center; width: 56px; height: 56px; background: var(--hover); color: var(--ink); }
+.session-over h2 { font-size: var(--fs-m); text-align: center; }
+.session-over p { margin: 0; text-align: center; color: var(--ink-2); }
+.session-over .btn1 { height: 48px; }
+.session-over .linkish { align-self: center; }

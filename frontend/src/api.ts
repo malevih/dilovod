@@ -210,13 +210,15 @@ export class ApiError extends Error {
 
 
 
+const NO_SERVER = "Немає зв'язку з сервером. Перевірте мережу і спробуйте ще раз.";
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   let response: Response;
   try {
     response = await fetch(path, { credentials: "same-origin", ...init });
   } catch {
-    throw new ApiError(0, "Немає зв'язку з сервером. Перевірте мережу і спробуйте ще раз.");
+    throw new ApiError(0, NO_SERVER);
   }
+  if (response.status >= 502 && response.status <= 504) throw new ApiError(0, NO_SERVER); // Caddy answers, the program is starting
   if (!response.ok) {
     let message = "Щось пішло не так. Спробуйте ще раз.";
     let changedBy: string | null = null;

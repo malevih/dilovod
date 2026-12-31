@@ -478,3 +478,16 @@ it("a filed paper is text; the boxes open by «Змінити» and close once s
   expect(fill).toHaveBeenCalledWith(7, 2, "4-6", "in_case");
   await waitFor(() => expect(screen.queryByLabelText("Том, № 77")).toBeNull());
 });
+
+it("a співробітник picked closes the list: it would cover the deadline, and a click there would replace him", async () => {
+  server([]);
+  app(bondar);
+  const box = await screen.findByRole("combobox", { name: "Кому розписати" });
+  await userEvent.click(box);
+  await userEvent.click(await screen.findByRole("option", { name: /Коваль/ }));
+  expect(screen.queryByRole("option", { name: /Ткач/ })).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Прибрати Коваль Д." }));
+  await userEvent.click(box);
+  await userEvent.click(await screen.findByRole("option", { name: /Мельник/ }));
+  expect(screen.queryByRole("option", { name: /Коваль/ })).toBeNull(); // начальники: the list stays for one more
+});

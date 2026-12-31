@@ -1,5 +1,5 @@
 /* The app shell: login gate, the header, routes to every page, live updates. */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api, type User } from "./api";
 import { Icon, Loading, Logo } from "./components/ui";
@@ -23,7 +23,10 @@ import { Bell } from "./components/Bell";
 import { Finder } from "./components/Finder";
 import { ShowDocProvider } from "./components/ShowDoc";
 import { HelpDrawer } from "./components/HelpDrawer";
-import { MAIN_LABEL } from "./lib";
+import { MAIN_LABEL, message } from "./lib";
+import { Field } from "./components/form";
+import { SESSION_BACK } from "./components/hooks";
+import { shake } from "./components/motion";
 import StatsPage from "./pages/StatsPage";
 import ReconcilePage from "./pages/ReconcilePage";
 import { UndoProvider } from "./components/Undo";
@@ -124,7 +127,17 @@ export default function App() {
         </ErrorBoundary>
         <AppFooter />
       </main>
-      {expired && <SessionExpired onLogin={loginAgain} />}
+      {expired && (
+        <SessionExpired
+          user={user}
+          onOther={loginAgain}
+          onBack={(u) => {
+            setUser(u);
+            setExpired(false);
+            window.dispatchEvent(new Event(SESSION_BACK)); // a form tries its unsaved fields again
+          }}
+        />
+      )}
     </div>
     </ShowDocProvider>
     </UndoProvider>
@@ -313,33 +326,55 @@ function FocusOnRoute() {
   return null;
 }
 
-function SessionExpired({ onLogin }: { onLogin: () => void }) {
-  const button = useRef<HTMLButtonElement>(null);
-  useEffect(() => button.current?.focus(), []);
+function SessionExpired({ user, onBack, onOther }: { user: User; onBack: (u: User) => void; onOther: () => void }) {
+  // the password here, over the page: what was typed under it stays and is saved (first-trial.md, rule 15)
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const box = useRef<HTMLFormElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      onBack(await api.login(user.login, password));
+    } catch (err) {
+      setError(message(err));
+      setBusy(false);
+      if (box.current) shake(box.current);
+      input.current?.select();
+    }
+  };
   return (
     <div className="overlay" style={{ backdropFilter: "blur(3px)" }}>
       <div className="overlay-bg" aria-hidden="true" />
-      <div
-        className="dialog"
+      <form
+        className="dialog session-over"
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="se-title"
         aria-describedby="se-text"
-        style={{ maxWidth: 420, marginTop: 150, padding: 32, display: "flex", flexDirection: "column", alignItems: "center", gap: 14, textAlign: "center" }}
+        ref={box}
+        onSubmit={submit}
       >
-        <span className="empty-icon" style={{ width: 56, height: 56, background: "var(--blue-bg)", color: "var(--blue)" }}>
+        <span className="empty-icon">
           <Icon name="lock" size={28} />
         </span>
-        <h2 id="se-title" style={{ fontSize: "var(--fs-m)" }}>
-          Сеанс завершено
-        </h2>
-        <p id="se-text" style={{ margin: 0, color: "var(--muted)" }}>
-          Довго не було дій, скінчився час сеансу або його завершили з іншого місця. Увійдіть знову, і Діловод поверне вас на цю саму сторінку.
-        </p>
-        <button ref={button} className="btn1" style={{ alignSelf: "stretch", height: 48 }} onClick={onLogin}>
-          Увійти знову
+        <h2 id="se-title">Сеанс завершено</h2>
+        <p id="se-text">Уведіть пароль, щоб продовжити. Усе вписане на сторінці лишилося.</p>
+        {/* for the browser's password manager: whose password it is */}
+        <input type="text" name="username" autoComplete="username" value={user.login} readOnly hidden />
+        <Field label={`Пароль, ${user.name}`} htmlFor="se-password" error={error}>
+          <input ref={input} id="se-password" className="input" type="password" autoComplete="current-password" autoFocus required value={password} onChange={(e) => setPassword(e.target.value)} />
+        </Field>
+        <button className="btn1" disabled={busy} aria-busy={busy}>
+          Увійти
         </button>
-      </div>
+        <button type="button" className="linkish" onClick={onOther}>
+          Увійти іншим користувачем
+        </button>
+      </form>
     </div>
   );
 }

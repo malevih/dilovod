@@ -106,3 +106,10 @@ def test_the_four_grades_are_there_from_the_start_and_only_once(engine: Engine) 
         connection.execute(text("DELETE FROM dictionary_items"))
         connection.commit()
     assert found == ["дск", "Не таємно", "Таємно", "Цілком таємно"]
+
+
+def test_what_the_database_cannot_hold_is_refused_not_an_error(office: Office) -> None:
+    assert office.ask("koval", "post", "/api/proposals", text="a\0b").status_code == 400
+    assert office.ask("koval", "get", "/api/documents", q="\0").status_code == 400
+    assert office.ask("honchar", "patch", f"/api/dictionaries/{2**31}", name="x").status_code == 400
+    assert office.ok("honchar", "get", "/api/errors") == []

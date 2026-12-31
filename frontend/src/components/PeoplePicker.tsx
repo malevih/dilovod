@@ -38,7 +38,7 @@ export function PeoplePicker({
     onChange(single ? [p] : [...chosen, p]);
     setQ("");
     setAt(0);
-    if (single) setOpen(false);
+    if (single || p.role === "user") setOpen(false); // nobody else goes beside a співробітник
     input.current?.focus();
   };
   return (

@@ -17,6 +17,7 @@ from typing import Annotated
 
 from fastapi import Cookie, FastAPI, Request, Response
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DataError
 
 from dilovod.api import (
     dictionaries,
@@ -127,6 +128,13 @@ def _errors(app: FastAPI) -> None:
         return JSONResponse({"detail": "Не знайдено."}, status_code=404)
 
     app.add_exception_handler(NotFoundError, not_found)
+
+    async def unstorable(_: Request, exc: Exception) -> JSONResponse:
+        # a NUL in a text, an id past the column: nothing the program itself ever sends
+        logging.getLogger("dilovod.api").info("refused (400): the database cannot hold the value")
+        return JSONResponse({"detail": "Такі дані не можна зберегти."}, status_code=400)
+
+    app.add_exception_handler(DataError, unstorable)
 
     async def conflict(_: Request, exc: Exception) -> JSONResponse:
         # 1.5: someone else changed it meanwhile; who, and whether it is there at all
