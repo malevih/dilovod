@@ -156,7 +156,7 @@ export function DateField({
         {label}
         {required && <Star />}
       </label>
-      <div className="date-row">
+      <div className={days ? "date-row with-days" : "date-row"}>
       <span className="input-wrap date">
         <input
           ref={input}
@@ -179,8 +179,8 @@ export function DateField({
       {days?.map((n) => {
         const iso = addDays(todayIso(), n);
         return (
-          <button key={n} type="button" className="btn2 day" aria-pressed={value === iso} aria-label={`Через ${n} дн.`} disabled={(!!min && iso < min) || (!!max && iso > max)} onClick={() => pick(iso)}>
-            +{n}
+          <button key={n} type="button" className="btn2 day" aria-pressed={value === iso} aria-label={n ? `Через ${n} дн.` : "Сьогодні"} disabled={(!!min && iso < min) || (!!max && iso > max)} onClick={() => pick(iso)}>
+            {n ? `+${n}` : "Сьогодні"}
           </button>
         );
       })}

@@ -34,7 +34,7 @@ export default function WorkerDesk({ user }: { user: User }) {
     review: (d) => d.state === "review",
   };
   // the closed ones may be thousands: those come from the server page by page
-  const closed = usePagedDocs({ kind: "incoming", tab: "closed", who: user.id, q: tab === "closed" ? q : "" }, { key: "date", dir: -1 });
+  const closed = usePagedDocs({ kind: "incoming", tab: "closed", who: [user.id], q: tab === "closed" ? q : "" }, { key: "date", dir: -1 });
   const { refresh } = card;
   const load = useCallback(async () => {
     try {

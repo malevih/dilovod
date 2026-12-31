@@ -7,6 +7,8 @@ import { compare, Pager, SearchBox, SortHeader, usePageSize, useSort, type SortD
 export type Column<T> = {
   key: string;
   label: string;
+  /** names of the further boxes in the cell, after the label's own */
+  parts?: string[];
   render: (row: T) => ReactNode;
   /** sortable by this value; ``true``: the server sorts by this column's key */
   sort?: true | ((row: T) => string | number);
@@ -48,7 +50,7 @@ export function ListTable<T>({
           <tr>
             {columns.map((c) =>
               c.sort ? (
-                <SortHeader key={c.key} label={c.label} active={sort.key === c.key} dir={sort.dir} onClick={() => sort.toggle(c.key)} />
+                <SortHeader key={c.key} label={c.label} parts={c.parts} active={sort.key === c.key} dir={sort.dir} onClick={() => sort.toggle(c.key)} />
               ) : (
                 <th key={c.key} style={{ textAlign: c.align }}>
                   {c.label}

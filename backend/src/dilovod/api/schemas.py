@@ -70,6 +70,7 @@ ACTION_LABELS = {
     AuditAction.FILING_CHANGED: "Дописав том і аркуші",
     AuditAction.DOCUMENT_UNDONE: "Скасував дію",
     AuditAction.DOCUMENT_URGENT: "«Терміново»",
+    AuditAction.DOCUMENT_DEADLINE: "Змінено строк",
     AuditAction.RECONCILE_MARKED: "Звірка",
     AuditAction.ERRORS_SEEN: "Переглянув помилки програми",
     AuditAction.FAILED_LOGINS_SEEN: "Переглянув невдалі входи",

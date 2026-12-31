@@ -80,7 +80,7 @@ class Filter:
     kind: DocKind | None = None
     tab: str = "all"
     query: str = ""
-    who: int | None = None  # its виконавець
+    who: tuple[int, ...] = ()  # one of these is its виконавець
     start: date | None = None
     end: date | None = None
     sort: str = "state"
@@ -143,6 +143,7 @@ class Documents:
         Comes back as the database has it."""
         row = self.session.get_one(DocumentRow, document.id)
         row.doc_date = document.doc_date  # a prepared one's author may correct it
+        row.super_deadline = document.super_deadline  # the суперначальник may move it
         self._write(row, document)
         self.session.flush()
         self.session.expire(row)
@@ -303,7 +304,7 @@ class Documents:
         """Puts back what ``snapshot`` kept: the columns ``save`` writes (stage2-roles.md, 10)."""
         row = self.session.get_one(DocumentRow, document_id)
         for column, value in snapshot.items():
-            if column in ("doc_date", "dept_deadline") and value is not None:
+            if column in ("doc_date", "super_deadline", "dept_deadline") and value is not None:
                 value = date.fromisoformat(str(value))
             elif column == "done_at" and value is not None:
                 value = datetime.fromisoformat(str(value))
@@ -361,8 +362,8 @@ def _filtered[S: Select[*tuple[Any, ...]]](stmt: S, wanted: Filter) -> S:
     stmt = stmt.where(_between(wanted.start, wanted.end))
     if wanted.kind is not None:
         stmt = stmt.where(DocumentRow.kind == wanted.kind)
-    if wanted.who is not None:
-        stmt = stmt.where(DocumentRow.executor_id == wanted.who)
+    if wanted.who:
+        stmt = stmt.where(DocumentRow.executor_id.in_(wanted.who))
     if words := wanted.query.strip().removeprefix("№").strip():
         like = f"%{_escape(words)}%"
         named = select(UserRow.id).where(UserRow.last_name.ilike(like))
@@ -402,6 +403,7 @@ def snapshot(document: Document) -> dict[str, object]:
     """What ``save`` writes, as JSON values: the «before» that «Скасувати» puts back."""
     return {
         "doc_date": document.doc_date.isoformat(),
+        "super_deadline": document.super_deadline.isoformat(),
         "chief_id": document.chief.id if document.chief else None,
         "executor_id": document.executor.id if document.executor else None,
         "dept_deadline": document.dept_deadline.isoformat() if document.dept_deadline else None,

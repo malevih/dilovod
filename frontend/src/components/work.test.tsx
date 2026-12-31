@@ -135,7 +135,7 @@ it("a remark not sent is not lost by a click on another row", async () => {
   expect((card().getByLabelText(/Що виправити/) as HTMLInputElement).value).toBe("перелік");
 });
 
-it("«Терміново» puts the deadline on tomorrow; what is missing is said by the field (rule 9)", async () => {
+it("«Терміново» offers today for an empty deadline; what is missing is said by the field", async () => {
   server([]);
   const register = vi.spyOn(api, "register").mockResolvedValue(doc());
   app(bondar);
@@ -144,10 +144,9 @@ it("«Терміново» puts the deadline on tomorrow; what is missing is sai
   expect(register).not.toHaveBeenCalled();
   await userEvent.type(screen.getByLabelText(/^Вх\. №/), "1251");
   await userEvent.click(screen.getByRole("switch", { name: "Терміново" }));
-  expect(screen.getByDisplayValue(dmy(addDays(todayIso(), 1)))).toBeTruthy();
+  expect(screen.getByLabelText(/^Строк/, { selector: "input" })).toHaveProperty("value", dmy(todayIso()));
   await userEvent.click(screen.getByRole("combobox", { name: "Кому розписати" }));
   await userEvent.click(screen.getByRole("option", { name: /Коваль/ }));
-  expect(screen.queryByRole("option", { name: /Ткач/ })).toBeNull(); // one співробітник is enough
   await userEvent.click(screen.getByRole("button", { name: /Зареєструвати/ }));
   expect(register).toHaveBeenCalledWith(expect.objectContaining({ number: "1251", addressee_ids: [3], urgent: true }));
 });
@@ -156,7 +155,7 @@ it("«Реєстр»: a person in the address is asked from the server", async (
   server([doc()]);
   app(melnyk, "/reiestr?who=3");
   await screen.findByText("Лист щодо звітності");
-  expect(api.documents).toHaveBeenCalledWith(expect.objectContaining({ who: 3, kind: "incoming" }), 0, 20);
+  expect(api.documents).toHaveBeenCalledWith(expect.objectContaining({ who: [3], kind: "incoming" }), 0, 20);
 });
 
 /* --- live.md --- */
@@ -383,4 +382,77 @@ it("the window over the виконавець's desk has its own fields, not the 
   await openBell();
   await userEvent.click(screen.getByText("Коваль Д. виконав документ"));
   expect(((await over().findByLabelText(/^Стислий зміст/)) as HTMLInputElement).value).toBe("Інший");
+});
+
+/* --- first-trial.md --- */
+it("«Терміново» leaves the deadline already picked (rule 3)", async () => {
+  server([]);
+  app(bondar);
+  await userEvent.click(await screen.findByRole("button", { name: "Через 3 дн." }));
+  await userEvent.click(screen.getByRole("switch", { name: "Терміново" }));
+  expect(screen.getByLabelText(/^Строк/, { selector: "input" })).toHaveProperty("value", dmy(addDays(todayIso(), 3)));
+});
+
+it("another співробітник picked takes the place of the first (rule 2)", async () => {
+  server([]);
+  app(bondar);
+  const box = await screen.findByRole("combobox", { name: "Кому розписати" });
+  await userEvent.click(box);
+  await userEvent.click(await screen.findByRole("option", { name: /Коваль/ }));
+  await userEvent.click(box);
+  await userEvent.click(screen.getByRole("option", { name: /Ткач/ }));
+  expect(within(screen.getByRole("list", { name: "Вибрано: Кому розписати" })).getAllByRole("listitem").map((x) => x.textContent)).toEqual([tkach.name]);
+});
+
+it("the deadline of a document in work is moved from its card (rule 1)", async () => {
+  const open = doc({ super_deadline: addDays(todayIso(), 5), dept_deadline: null });
+  server([open]);
+  const later = addDays(todayIso(), 10);
+  const move = vi.spyOn(api, "moveDeadline").mockResolvedValue({ ...open, super_deadline: later });
+  app(bondar, "/reiestr");
+  await userEvent.click(await screen.findByText("Лист щодо звітності"));
+  await userEvent.click(card().getByRole("button", { name: "Змінити строк" }));
+  expect(card().getByRole("button", { name: "Змінити строк" })).toHaveProperty("disabled", true); // nothing changed yet
+  await userEvent.click(card().getByRole("button", { name: "Через 10 дн." }));
+  await userEvent.click(card().getByRole("button", { name: "Змінити строк" }));
+  expect(move).toHaveBeenCalledWith(1, later);
+});
+
+it("a начальник moves his відділ's deadline no later than the general one (rule 1)", async () => {
+  server([doc({ super_deadline: addDays(todayIso(), 5) })]);
+  app(melnyk, "/reiestr");
+  await userEvent.click(await screen.findByText("Лист щодо звітності"));
+  await userEvent.click(card().getByRole("button", { name: "Змінити строк" }));
+  expect(card().getByRole("button", { name: "Через 10 дн." })).toHaveProperty("disabled", true);
+});
+
+it("the calendar shows several people, once «Показати» is pressed; Esc closes the day (rules 5, 6)", async () => {
+  server([]);
+  const due = { super_deadline: todayIso() };
+  vi.spyOn(api, "calendar").mockResolvedValue([doc({ ...due, id: 1, number: "11" }), doc({ ...due, id: 2, number: "12", executor: tkach }), doc({ ...due, id: 3, number: "13", executor: melnyk })]);
+  mount(<CalendarPage user={bondar as unknown as User} />);
+  await screen.findByText("№ 13");
+  await userEvent.click(screen.getByRole("button", { name: "Люди: Усі люди" }));
+  await userEvent.click(screen.getByRole("checkbox", { name: "Коваль Д." }));
+  await userEvent.type(screen.getByRole("textbox", { name: "Пошук людини" }), "тка");
+  await userEvent.click(screen.getByRole("checkbox", { name: "Ткач О." }));
+  expect(screen.getByText("№ 13")).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Показати (2)" }));
+  expect(screen.queryByText("№ 13")).toBeNull();
+  expect(screen.getByRole("button", { name: "Люди: 2 людини" })).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: /: 2 документи/ }));
+  expect(screen.getByRole("separator")).toBeTruthy();
+  await userEvent.keyboard("{Escape}");
+  expect(screen.queryByRole("separator")).toBeNull();
+});
+
+it("«Реєстр» says where in the справа the paper is (rule 4)", async () => {
+  const filing = { case_id: 1, case_number: "01-07", case_title: "Накази", responsible: koval, volume: 2, sheets: "12-14", location: "in_case", location_label: "У справі" } as Doc["filing"];
+  server([doc({ state: "closed", filing }), doc({ id: 2, number: "2", state: "closed", filing: { ...filing!, volume: null, sheets: "" } })]);
+  app(bondar, "/reiestr");
+  await screen.findAllByText("Лист щодо звітності");
+  const [first, second] = screen.getAllByRole("row").slice(1).map((r) => r.textContent);
+  expect(first).toContain("01-07 · том 2 · арк. 12-14");
+  expect(first).toContain("У справі");
+  expect(second).toContain("01-07 · без тому");
 });

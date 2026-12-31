@@ -40,6 +40,7 @@ UNDOABLE = {
     AuditAction.DOCUMENT_COMPLETED,
     AuditAction.DOCUMENT_APPROVED,
     AuditAction.DOCUMENT_RETURNED,
+    AuditAction.DOCUMENT_DEADLINE,
     AuditAction.DOCUMENT_FILED,
     AuditAction.FILING_CHANGED,
 }
@@ -248,6 +249,17 @@ class DocumentFlow:
             lambda _, after: "терміново" if after.urgent else "не терміново",
         )
 
+    def move_deadline(self, document_id: int, actor: Actor, deadline: date) -> Document:
+        return self._act(
+            document_id,
+            actor,
+            AuditAction.DOCUMENT_DEADLINE,
+            lambda session, before: rules.move_deadline(
+                before, actor, deadline, Documents(session).today()
+            ),
+            lambda before, after: f"строк {before.due:%d.%m.%Y} → {after.due:%d.%m.%Y}",
+        )
+
     def complete(self, document_id: int, actor: Actor) -> Document:
         return self._act(
             document_id,
@@ -352,6 +364,10 @@ def _ring(
         heard.append((executor, "Документ перевірено і закрито"))
     elif action is AuditAction.DOCUMENT_URGENT and after.urgent and after.state is not State.CLOSED:
         heard.append((executor or {p.id for p in after.chiefs}, "Виконати в першу чергу"))
+    elif action is AuditAction.DOCUMENT_DEADLINE:
+        heard.append(
+            (executor or {p.id for p in after.chiefs}, f"Новий строк: {after.due:%d.%m.%Y}")
+        )
     if before and before.executor and before.executor.id not in executor:
         Bell(session).look_again(before.executor.id)  # the document leaves his screen at once
     for ids, title in heard:

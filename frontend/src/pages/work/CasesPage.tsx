@@ -145,7 +145,7 @@ function Entries({ card, user, people, onChanged }: { card: CaseCard; user: User
       { key: "what", label: "Стислий зміст", render: (e) => (e.summary === null ? <span className="muted">зміст бачить виконавець</span> : <b className="what">{e.summary || "—"}</b>), sort: (e) => e.summary ?? "" },
       { key: "date", label: "Дата", width: 120, render: (e) => <span className="num">{dmy(e.doc_date)}</span>, sort: (e) => e.doc_date },
       ...(fills
-        ? [{ key: "vol", label: "Том, аркуші, де зараз", width: 430, render: (e: CaseEntry) => <FilingRow entry={e} onSaved={onChanged} />, sort: (e: CaseEntry) => e.volume ?? 0 }]
+        ? [{ key: "vol", label: "Том", parts: ["Аркуші", "Де зараз"], width: 346, render: (e: CaseEntry) => <FilingRow entry={e} onSaved={onChanged} />, sort: (e: CaseEntry) => e.volume ?? 0 }]
         : [
             { key: "vol", label: "Том", width: 90, render: (e: CaseEntry) => e.volume ?? "—", sort: (e: CaseEntry) => e.volume ?? 0 },
             { key: "sheets", label: "Аркуші", width: 120, render: (e: CaseEntry) => e.sheets || "—" },

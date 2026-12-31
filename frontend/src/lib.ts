@@ -91,7 +91,7 @@ export function holder(d: Doc): string {
   if (d.state === "unassigned") return d.addressees.map((p) => p.name).join(", ") || "—";
   if (d.state === "work") return d.executor?.name ?? "—";
   if (d.state === "review") return d.chief?.name ?? "суперначальник";
-  return "—";
+  return d.filing?.location_label ?? "—"; // the paper itself: where it lies
 }
 export type Look = "wait" | "late" | "review" | "work" | "closed" | "made";
 /** What the row shows (stage1-shell.md, rule 1): red only for прострочено, yellow only for «без виконавця». */
@@ -105,6 +105,11 @@ export function look(d: Doc): { kind: Look; label: string; order: number } {
 /** An open urgent one goes before everything (stages4-7.md, rule 2). */
 export const lookOrder = (d: Doc) => (d.urgent && d.state !== "closed" ? 0 : look(d).order);
 /** «121 документ», «5 документів». */
+/** «1 людина», «3 людини», «5 людей». */
+export const peopleCount = (n: number) => {
+  const form = new Intl.PluralRules("uk").select(n);
+  return `${n} ${form === "one" ? "людина" : form === "few" ? "людини" : "людей"}`;
+};
 export const documentsCount = (n: number) => {
   const form = new Intl.PluralRules("uk").select(n);
   return `${n} ${form === "one" ? "документ" : form === "few" ? "документи" : "документів"}`;

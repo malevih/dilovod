@@ -10,7 +10,7 @@ export function PeoplePicker({
   people,
   chosen,
   onChange,
-  single = false,
+  single = false, // one at most: the next one picked takes the place of the first
   label,
   id,
 }: {
@@ -27,7 +27,7 @@ export function PeoplePicker({
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const text = q.trim().toLowerCase();
-  const found = single && chosen.length ? [] : people.filter((p) => p.name.toLowerCase().includes(text) && !chosen.some((c) => c.id === p.id));
+  const found = people.filter((p) => p.name.toLowerCase().includes(text) && !chosen.some((c) => c.id === p.id));
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
@@ -83,7 +83,7 @@ export function PeoplePicker({
               add(found[Math.min(at, found.length - 1)]);
             }
           }}
-          placeholder={chosen.length ? (single ? "" : "Додати ще…") : "Прізвище"}
+          placeholder={chosen.length ? (single ? "Замінити…" : "Додати ще…") : "Прізвище"}
           aria-label={label}
           role="combobox"
           aria-expanded={open}
@@ -92,7 +92,7 @@ export function PeoplePicker({
         />
         {q && <ClearButton label="Очистити пошук" onClick={() => setQ("")} />}
       </div>
-      {open && !(single && chosen.length > 0) && (
+      {open && (
         <div className="menu pop-down" role="listbox">
           {found.map((p, i) => (
             <button type="button" role="option" aria-selected={i === at} className={i === at ? "on" : undefined} key={p.id} onMouseDown={(e) => e.preventDefault()} onClick={() => add(p)}>

@@ -56,6 +56,7 @@ class AuditAction(StrEnum):
     FILING_CHANGED = "filing_changed"  # том, аркуші, місцезнаходження
     DOCUMENT_UNDONE = "document_undone"  # «Скасувати» (stage2-roles.md, rules 9–13)
     DOCUMENT_URGENT = "document_urgent"  # «Терміново» set or taken off (stages4-7.md, rule 1)
+    DOCUMENT_DEADLINE = "document_deadline"  # another строк (first-trial.md, rule 1)
     RECONCILE_MARKED = "reconcile_marked"  # «є» / «не знайдено» (stages4-7.md, rule 15)
 
 

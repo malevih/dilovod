@@ -13,6 +13,7 @@ class Settings:
     secure_cookies: bool  # False only on a developer's machine without HTTPS
     log_dir: Path | None = None  # None: log to stdout only (development, tests)
     log_level: str = "INFO"
+    status_file: Path | None = None  # written by the panel on the server (api/server.py)
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -23,5 +24,6 @@ class Settings:
             database_url=url,
             secure_cookies=os.environ.get("SECURE_COOKIES", "true").lower() != "false",
             log_dir=Path(d) if (d := os.environ.get("LOG_DIR")) else None,
+            status_file=Path(f) if (f := os.environ.get("STATUS_FILE")) else None,
             log_level=os.environ.get("LOG_LEVEL", "INFO"),
         )

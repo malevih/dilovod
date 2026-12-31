@@ -5,7 +5,7 @@
    row opens the whole error (stages4-7.md, rule 17: the shared table, details in a card). */
 import { AdminHeader } from "../components/AdminHeader";
 import { useEffect, useState } from "react";
-import { api, ApiError, type ErrorEntry } from "../api";
+import { api, ApiError, type ErrorEntry, type ServerState } from "../api";
 import { DataTable } from "../components/DataTable";
 import { Empty, Icon, Loading, Modal } from "../components/ui";
 import { when } from "../lib";
@@ -67,6 +67,7 @@ export default function ErrorsPage() {
       <div className="content">
         {error && <p className="error" role="alert">{error}</p>}
         {!rows && !error && <Loading />}
+        <Server />
         {rows && !rows.length && <Empty icon="check" title="Помилок немає" text="Програма поки що працює без збоїв." />}
         {rows && rows.length > 0 && (
           <DataTable
@@ -109,5 +110,37 @@ export default function ErrorsPage() {
         </Modal>
       )}
     </>
+  );
+}
+
+const size = (bytes: number) => (bytes < 1024 ** 3 ? `${Math.max(1, Math.round(bytes / 1024 ** 2))} МБ` : `${(bytes / 1024 ** 3).toLocaleString("uk-UA", { maximumFractionDigits: 1 })} ГБ`);
+const OLD_COPY_MS = 2 * 86_400_000;
+const LITTLE_ROOM = 5 * 1024 ** 3;
+
+/** How the server is, in a line over the errors (first-trial.md, rule 8). */
+function Server() {
+  const [state, setState] = useState<ServerState | null>(null);
+  useEffect(() => {
+    api.server().then(setState, () => undefined); // without it the errors are still here
+  }, []);
+  if (!state) return null;
+  const { panel } = state;
+  const copy = panel?.last_backup_at ?? null;
+  const facts: [string, string, boolean?][] = [
+    ["Працює з", when(state.started_at)],
+    ["База", size(state.database_bytes)],
+    ["Остання копія", copy ? when(copy) : panel ? "немає" : "панель ще не записала", !!panel && (!copy || Date.now() - Date.parse(copy) > OLD_COPY_MS)],
+    ...(panel?.disk_free_bytes != null ? [[`Вільно на ${panel.disk || "диску"}`, size(panel.disk_free_bytes), panel.disk_free_bytes < LITTLE_ROOM] as [string, string, boolean]] : []),
+    ["Версія", state.version],
+  ];
+  return (
+    <dl className="card server" aria-label="Стан сервера">
+      {facts.map(([k, v, bad]) => (
+        <div key={k}>
+          <dt>{k}</dt>
+          <dd className={bad ? "num late-text" : "num"}>{v}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }

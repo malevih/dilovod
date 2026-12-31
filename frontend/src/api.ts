@@ -94,7 +94,7 @@ export type Person = { id: number; name: string };
 export type PersonPick = Person & { role: Role; load: number };
 export type DocState = "unassigned" | "work" | "review" | "closed" | "prepared";
 /** The actions «Скасувати» undoes (backend application/documents.py UNDOABLE). */
-export type UndoAction = "document_registered" | "document_assigned" | "document_completed" | "document_approved" | "document_returned" | "document_filed" | "filing_changed";
+export type UndoAction = "document_registered" | "document_assigned" | "document_completed" | "document_approved" | "document_returned" | "document_deadline" | "document_filed" | "filing_changed";
 export type Location = "in_case" | "withdrawn" | "transferred" | "destroyed";
 export type Filing = {
   case_id: number;
@@ -132,14 +132,21 @@ export type Doc = {
   summary_editor: Person | null; // «ред.» (rule 5)
 };
 /** «Реєстр» (redesign.md, rules 7–8): the server searches, sorts and pages. */
+/** «Помилки»: the state of the server; ``panel`` is what the panel on it wrote last. */
+export type ServerState = {
+  version: string;
+  started_at: string;
+  database_bytes: number;
+  panel: { updated_at: string; last_backup_at: string | null; backups: number; disk: string; disk_free_bytes: number | null } | null;
+};
 export type DocTab = "all" | "open" | "today" | "unassigned" | "late" | "work" | "review" | "closed" | "prepared";
 export type DocSort = "state" | "number" | "date" | "summary" | "who" | "due" | "case";
-export type DocFilter = { kind?: Doc["kind"]; tab?: DocTab; q?: string; who?: number; start?: string; end?: string; sort?: DocSort; desc?: boolean };
+export type DocFilter = { kind?: Doc["kind"]; tab?: DocTab; q?: string; who?: number[]; start?: string; end?: string; sort?: DocSort; desc?: boolean };
 export type DocPage = { rows: Doc[]; counts: Record<DocTab, number> };
 export type Load = { person: Person; work: number; late: number; review: number; closed: number; on_time: number };
 export type HistoryLine = { at: string; name: string; label: string; details: string };
 export type BellLine = { id: number; document_id: number; number: string; title: string; summary: string; at: string; read: boolean; /** both red; "" — ordinary */ level: "urgent" | "late" | "" };
-const query = (f: Record<string, unknown>) => new URLSearchParams(Object.entries(f).flatMap(([k, v]) => (v === undefined || v === "" || v === null ? [] : [[k, String(v)]])));
+const query = (f: Record<string, unknown>) => new URLSearchParams(Object.entries(f).flatMap(([k, v]) => (v === undefined || v === "" || v === null ? [] : Array.isArray(v) ? v.map((x) => [k, String(x)]) : [[k, String(v)]])));
 /** The same filter as a file. */
 export const documentsFile = (f: DocFilter) => `/api/documents.xlsx?${query(f)}`;
 export type DocFields = {
@@ -333,6 +340,8 @@ export const api = {
   /** «Скасувати» (stage2-roles.md): null — the undone action was the registration, the document is gone. */
   undo: (id: number, action: UndoAction) => request<Doc | undefined>(`/api/documents/${id}/undo`, json({ action })).then((d) => d ?? null),
   markUrgent: (id: number, urgent: boolean) => request<Doc>(`/api/documents/${id}/urgent`, { ...json({ urgent }), method: "PUT" }),
+  moveDeadline: (id: number, deadline: string) => request<Doc>(`/api/documents/${id}/deadline`, { ...json({ deadline }), method: "PUT" }),
+  server: () => request<ServerState>("/api/server"),
   calendar: (start: string, end: string) => request<Doc[]>(`/api/calendar?start=${start}&end=${end}`),
   stats: (start: string, end: string) => request<Stats>(`/api/stats?start=${start}&end=${end}`),
   reconcile: () => request<ReconcileRow[]>("/api/reconcile"),

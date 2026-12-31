@@ -18,7 +18,9 @@ from dilovod.infrastructure.db.notifications import send
 
 SHOWN = 50  # the newest; the number on the bell counts them all
 _URGENT = TABS["open"] & DocumentRow.urgent  # as it is now: an unmarked or closed one is ordinary
-_LEVEL = case((_URGENT, "urgent"), (NotificationRow.kind == "overdue", "late"), else_="")
+_LEVEL = case(
+    (_URGENT, "urgent"), ((NotificationRow.kind == "overdue") & TABS["late"], "late"), else_=""
+)
 
 
 @dataclass(frozen=True, slots=True)
