@@ -147,7 +147,7 @@ jobs:
       - name: Tests (race detector)
         run: go test -race -count=1 ./...
       - name: Builds for Windows without a console window
-        run: GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o dilovod-relay.exe .
+        run: GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o dilovod-relay.exe . && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go vet ./panel && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o dilovod.exe ./panel
 
   installer:
     # start.ps1, the wizard and the panel on the server (30.12: three blockers left from ProCheck

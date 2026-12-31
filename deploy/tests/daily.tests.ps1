@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'; Set-StrictMode -Version 2
 $script = Join-Path $PSScriptRoot '../start.ps1'
 $ast = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $script), [ref]$null, [ref]$null)
 $wanted = 'New-BackupName', 'Get-BackupStamp', 'Get-Backups', 'Select-BackupsToDelete', 'ConvertFrom-BackupStamp',
-    'Get-RestorePoints', 'Get-DailyTaskArgs'
+    'Get-RestorePoints', 'Get-Launch'
 foreach ($fn in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $false)) {
     if ($wanted -contains $fn.Name) { . ([scriptblock]::Create($fn.Extent.Text)) }
 }
@@ -45,8 +45,8 @@ $ten = 1..10 | ForEach-Object { [pscustomobject]@{ Name = "d$_" } }
 Check 'keep 7 daily copies: three oldest go' ((@(Select-BackupsToDelete $ten 7) | ForEach-Object Name) -join ',' -eq 'd8,d9,d10')
 
 # the scheduled task runs this version folder's start.ps1 hidden, with -DailyCopy; a path with spaces is quoted
-$a = Get-DailyTaskArgs 'C:\dilovod 1.4.1'
-Check 'task runs start.ps1 of the folder' ($a -match [regex]::Escape('-File "C:\dilovod 1.4.1\start.ps1"'))
+$a = (Get-Launch '/dilovod 1.4.1' '-DailyCopy').Arguments
+Check 'task runs start.ps1 of the folder' ($a -match [regex]::Escape('-File "/dilovod 1.4.1\start.ps1"'))
 Check 'task runs hidden with -DailyCopy' (($a -match '-WindowStyle Hidden') -and ($a -match '-DailyCopy$'))
 
 Write-Output "failed: $failed"

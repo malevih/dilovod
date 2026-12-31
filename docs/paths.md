@@ -6,19 +6,21 @@ This file also goes into the release zip as `paths.md` (scripts/build-release.sh
 
 Everything in one folder: the **data folder**, its path in `C:\ProgramData\dilovod\data.txt`
 (one line). The program lives in its `program\` subfolder; a new version is **unpacked anywhere**,
-its `start.cmd` copies it into `program\`, and the unpacked folder is then deleted by the panel.
+its `dilovod.exe` copies it into `program\`, and the unpacked folder is then deleted by the panel.
 
 ```
-Downloads\dilovod-0.5.1\      unpacked package (any name): its start.cmd copies it into program\
-├─ start.cmd, start.ps1       wizard on the first run, control panel afterwards
+Downloads\dilovod-0.5.1\      unpacked package (any name): its dilovod.exe copies it into program\
+├─ dilovod.exe                what to open: runs start.ps1 without a console window (0.9.5)
+├─ start.cmd                  the same without the .exe, when an antivirus or a policy refuses it
+├─ start.ps1                  wizard on the first run, control panel afterwards
 ├─ compose.yaml               the containers: db, api, web
-├─ dilovod-relay.exe          keeps the visitor's address for the journal (ADR-0035)
+├─ relay\dilovod-relay.exe    not to be opened by hand: keeps the visitor's address for the journal (ADR-0035)
 ├─ images\                    api, web, postgres as `docker save` files (linux/amd64)
 ├─ paths.md                   this file
 └─ installers\                Docker Desktop and WSL, for a server without them (not copied)
 
 D:\dilovod-data\              data folder (C:\dilovod-data if there is no local D:)
-├─ program\                   the program: start.cmd, start.ps1, compose.yaml, dilovod-app.ico, images\
+├─ program\                   the program: dilovod.exe, start.cmd, start.ps1, compose.yaml, dilovod-app.ico, relay\, images\
 ├─ .env                       made by the wizard: version, database password, server address, ports
 ├─ logs\setup.log             every error the wizard or the panel showed
 ├─ status\status.json         written by the panel: copies, free space («Адміністрування» → «Сервер»)

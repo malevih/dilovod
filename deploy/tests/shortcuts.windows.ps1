@@ -40,6 +40,14 @@ try {
     Copy-Item -LiteralPath (Join-Path $desk 'Діловод.lnk') -Destination (Join-Path $base 'read.lnk')  # read back under a Latin name
     $read = $shell.CreateShortcut((Join-Path $base 'read.lnk'))
     Check 'the site shortcut opens the address' ($read.TargetPath -like '*explorer.exe' -and $read.Arguments -eq '"https://10.0.0.5"')
+    $path = Join-Path $base 'panel.lnk'
+    Copy-Item -LiteralPath (Join-Path $desk 'Діловод — панель керування.lnk') -Destination $path
+    Check 'the panel shortcut without dilovod.exe: start.cmd' ($shell.CreateShortcut($path).TargetPath -like '*start.cmd')
+    Set-Content -LiteralPath (Join-Path $Root 'dilovod.exe') 'x'
+    New-Shortcuts $desk $settings
+    Copy-Item -LiteralPath (Join-Path $desk 'Діловод — панель керування.lnk') -Destination $path -Force
+    Check '... and with it: dilovod.exe' ($shell.CreateShortcut($path).TargetPath -like '*dilovod.exe')
+    Remove-Item -LiteralPath (Join-Path $Root 'dilovod.exe')
     Check 'with our icon' ($read.IconLocation -like '*dilovod-app.ico,0')
     Update-Shortcuts $settings @((Join-Path $base 'nope'), $desk)
     Check 'a folder that fails is logged and does not stop the next' (($script:logged -join ' ') -match 'nope' -and $script:logged[-1] -match 'оновлено')
