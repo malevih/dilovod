@@ -15,7 +15,7 @@ from dilovod.domain import documents as rules
 from dilovod.domain.audit import Actor, AuditAction, AuditEvent, Role
 from dilovod.domain.dictionaries import Kind
 from dilovod.domain.documents import DocKind, Document, Fields, Person, State
-from dilovod.domain.errors import ForbiddenError, InputError
+from dilovod.domain.errors import ConflictError, ForbiddenError, InputError
 from dilovod.domain.stats import Report, report
 from dilovod.infrastructure.db.accounts import Accounts
 from dilovod.infrastructure.db.bell import Bell, Line
@@ -134,11 +134,15 @@ class DocumentFlow:
             if resolution_id is not None:
                 _check_item(session, Kind.RESOLUTION, resolution_id, "резолюцію")
             rules.not_past(super_deadline, documents.today())
-            document = documents.add(
-                rules.register(
-                    actor, number, doc_date, resolution_id, super_deadline, people, urgent, summary
-                )
+            new = rules.register(
+                actor, number, doc_date, resolution_id, super_deadline, people, urgent, summary
             )
+            if same := documents.same_number(new):
+                raise ConflictError(
+                    f"№ {same.number} уже є в журналі {same.doc_date.year} року: "
+                    f"від {same.doc_date:%d.%m.%Y}"
+                )
+            document = documents.add(new)
             names = ", ".join(p.name for p in people)
             details = f"№ {document.number}: {names}, строк {super_deadline:%d.%m.%Y}"
             if urgent:

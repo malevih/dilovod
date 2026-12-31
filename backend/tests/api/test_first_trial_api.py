@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 from alembic import command
 from alembic.config import Config
+from httpx2 import Response
 from office import Office
 from sqlalchemy import Engine, text
 from test_redesign_api import TODAY, _register, _titles
@@ -113,3 +115,35 @@ def test_what_the_database_cannot_hold_is_refused_not_an_error(office: Office) -
     assert office.ask("koval", "get", "/api/documents", q="\0").status_code == 400
     assert office.ask("honchar", "patch", f"/api/dictionaries/{2**31}", name="x").status_code == 400
     assert office.ok("honchar", "get", "/api/errors") == []
+
+
+def test_a_number_is_once_a_year_in_the_journal(office: Office) -> None:
+    """Rule 17: the journal gives each incoming its own №, from 1 every January."""
+
+    def register(number: str, day: str) -> Response:
+        return office.ask(
+            "bondar",
+            "post",
+            "/api/documents",
+            number=number,
+            doc_date=day,
+            super_deadline="2027-06-01",
+            addressee_ids=[office.ids["koval"]],
+        )
+
+    first = register("12-А", "2026-12-28")
+    assert first.status_code == 201
+    again = register(" 12-а ", "2026-12-30")
+    assert again.status_code == 409
+    assert "№ 12-А уже є" in again.json()["detail"] and "28.12.2026" in again.json()["detail"]
+    assert register("12-А", "2027-01-02").status_code == 201  # a new year, a new journal
+    # «Скасувати» gives the number back
+    undone = f"/api/documents/{first.json()['id']}/undo"
+    office.ok("bondar", "post", undone, action="document_registered")
+    assert register("12-А", "2026-12-30").status_code == 201
+
+
+def test_a_number_pressed_twice_at_once_is_registered_once(office: Office) -> None:
+    with ThreadPoolExecutor(4) as pool:
+        codes = list(pool.map(lambda _: office.register("koval", number="7").status_code, range(4)))
+    assert sorted(codes) == [201, 409, 409, 409]
