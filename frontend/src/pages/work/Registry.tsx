@@ -26,7 +26,7 @@ const STATES: [DocTab, string, string][] = [
 ];
 const ICONS: Record<View, string> = {
   list: "M3 6h18M3 12h18M3 18h18",
-  board: "M4 4h4v16H4zM10 4h4v11h-4zM16 4h4v14h-4z",
+  board: "M3 4.500h4v16H3zM10 4.500h4v10h-4zM17 4.500h4v13h-4z",
   people: "M8.500 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM2 20c0-3.500 2.500-6 6.500-6s6.500 2.500 6.500 6M16 4.200a3.500 3.500 0 0 1 0 6.600M18 14.300c2.300.8 3.700 2.900 3.700 5.700",
 };
 const ViewIcon = ({ v }: { v: View }) => (

@@ -61,7 +61,7 @@ export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }
           <path d="M1 1h17l7 7v21H1z" fill="var(--panel)" />
           <path d="M18 1v7h7z" fill="var(--ink-3)" />
           <path d="M6 13h14M6 18h14M6 23h8" stroke="var(--desk)" strokeWidth="2" />
-          <rect x="17" y="21" width="5" height="5" fill="var(--accent)" />
+          <rect x="17" y="21" width="5" height="5" fill="var(--primary)" />
         </svg>
         <b>Діловод</b>
       </div>

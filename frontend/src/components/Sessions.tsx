@@ -114,7 +114,7 @@ export function SessionList({ userId, name }: { userId?: number; name?: string }
               ))}
               {!rows.length && (
                 <tr>
-                  <td colSpan={4} style={{ padding: 36, textAlign: "center", color: "var(--muted)" }}>
+                  <td colSpan={4} style={{ padding: 36, textAlign: "center", color: "var(--ink-2)" }}>
                     Зараз {mine ? "ви ніде" : "ніде"} не в системі.
                   </td>
                 </tr>
