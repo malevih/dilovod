@@ -60,6 +60,12 @@ jobs:
       - name: Type check (mypy)
         run: uv run mypy src tests
 
+      # the server is 17: an older pg_dump refuses it (tests/migrations/test_restore_script.py)
+      - name: PostgreSQL 17 client tools
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -q postgresql-client-17
+
       - name: Tests (pytest)
         # -n auto: one worker per CPU, each with its own *_test database (tests/conftest.py).
         run: uv run pytest -n auto --cov=dilovod --cov-report=term-missing
