@@ -126,7 +126,7 @@ export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }
             </span>
             <span aria-hidden="true">↵</span>
           </button>
-          <p className="muted" style={{ margin: "auto 0 0", fontSize: 14, lineHeight: 1.5 }}>
+          <p className="muted" style={{ margin: "auto 0 0", fontSize: "var(--fs-s)", lineHeight: 1.5 }}>
             Обліковий запис видає адміністратор. Забули пароль — він скине його.
           </p>
         </form>
@@ -154,7 +154,7 @@ export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }
               <span>Зберігати</span>
               <b>постійно</b>
             </div>
-            <b style={{ marginTop: "auto", fontSize: 22 }}>Діловод</b>
+            <b style={{ marginTop: "auto", fontSize: "var(--fs-l)" }}>Діловод</b>
           </div>
         </div>
       </div>

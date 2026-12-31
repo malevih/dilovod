@@ -27,7 +27,7 @@ export const docColumns = {
   number: {
     key: "number",
     label: "№",
-    width: 188,
+    width: 212, // «№ 1026» and «Терміново» beside it
     render: (d) => (
       <span className="docno">
         {docNo(d.number)}

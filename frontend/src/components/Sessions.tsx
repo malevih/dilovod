@@ -92,7 +92,7 @@ export function SessionList({ userId, name }: { userId?: number; name?: string }
                 <tr key={s.id}>
                   <td>
                     <b>{s.device}</b>
-                    {s.ip && <span className="muted" style={{ fontSize: 12 }}> · {s.ip}</span>}
+                    {s.ip && <span className="muted" style={{ fontSize: "var(--fs-s)" }}> · {s.ip}</span>}
                     {s.ip_changed && (
                       <span className="pill warn" style={{ marginLeft: 6 }} title="Запит з іншої адреси">
                         ⚠ {s.other_ip ?? "—"}

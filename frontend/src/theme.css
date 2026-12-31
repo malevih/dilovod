@@ -11,8 +11,8 @@
   --line-2: #EFEFEC;
   --line-strong: #C8C8C4;
   --ink: #111214;
-  --ink-2: #5E6066;
-  --ink-3: #8A8C91;
+  --ink-2: #4B4D53;
+  --ink-3: #6C6E74;
 
   /* the one accent: the main action and «чекає на вас» counters, nothing else */
   --accent: #2440E6;
@@ -43,7 +43,17 @@
   --radius-panel: 16px;
   --radius-dialog: 20px;
   --radius-label: 6px;
-  --font: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  /* sizes keep one proportion (first-trial.md, rule 11): the text 16; ×1.2 a card's title; ×1.5 a page's
+     title; ×1.5 again the sign-in; smaller 14 (÷1.2 is 13.3, too thin on a screen); 12 only in badges */
+  --fs-chip: 12px;
+  --fs-s: 14px;
+  --fs: 16px;
+  --fs-m: 19px;
+  --fs-l: 24px;
+  --fs-xl: 36px;
+  --regular: 450; /* 400 is thin: letters fade on some screens */
+
+  --font: "IBM Plex Sans Variable", "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
   --mono: "IBM Plex Mono", Consolas, ui-monospace, monospace;
 
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
