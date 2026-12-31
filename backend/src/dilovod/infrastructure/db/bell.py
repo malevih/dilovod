@@ -6,17 +6,19 @@ import json
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import delete, func, select, text, update
+from sqlalchemy import case, delete, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from dilovod.domain import live
 from dilovod.domain.audit import Actor
-from dilovod.infrastructure.db.documents import Documents, seen_by
+from dilovod.infrastructure.db.documents import TABS, Documents, seen_by
 from dilovod.infrastructure.db.models import DocumentRow, NotificationRow
 from dilovod.infrastructure.db.notifications import send
 
 SHOWN = 50  # the newest; the number on the bell counts them all
+_URGENT = TABS["open"] & DocumentRow.urgent  # as it is now: an unmarked or closed one is ordinary
+_LEVEL = case((_URGENT, "urgent"), (NotificationRow.kind == "overdue", "late"), else_="")
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,6 +30,7 @@ class Line:
     summary: str
     at: datetime
     read: bool
+    level: str  # «urgent», «late» (both red) or ""
 
 
 class Bell:
@@ -91,22 +94,33 @@ class Bell:
             .where(his, NotificationRow.read_at.is_(None))
         )
         rows = self.session.execute(
-            select(NotificationRow, DocumentRow.number, DocumentRow.summary)
+            select(NotificationRow, DocumentRow.number, DocumentRow.summary, _LEVEL)
             .join(DocumentRow, DocumentRow.id == NotificationRow.document_id)
             .where(his)
             .order_by(NotificationRow.read_at.is_(None).desc(), NotificationRow.id.desc())
             .limit(SHOWN)
         )
         return unread or 0, [
-            Line(n.id, n.document_id, n.title, number, summary, n.at, n.read_at is not None)
-            for n, number, summary in rows
+            Line(n.id, n.document_id, n.title, number, summary, n.at, n.read_at is not None, level)
+            for n, number, summary, level in rows
         ]
 
-    def read(self, user_id: int, line_id: int | None) -> None:
-        """One line, or (None) all of them."""
+    def read(self, user_id: int, line_id: int | None, document_id: int | None, read: bool) -> None:
+        """One line (back to unread too), all about one document (it was opened), or all but the
+        urgent ones: those go only when their document is opened."""
         stmt = update(NotificationRow).where(
-            NotificationRow.user_id == user_id, NotificationRow.read_at.is_(None)
+            NotificationRow.user_id == user_id, NotificationRow.read_at.is_(None) == read
         )
         if line_id is not None:
             stmt = stmt.where(NotificationRow.id == line_id)
-        self.session.execute(stmt.values(read_at=func.now()))
+        elif document_id is not None:
+            stmt = stmt.where(NotificationRow.document_id == document_id)
+        else:
+            stmt = stmt.where(
+                NotificationRow.document_id.not_in(select(DocumentRow.id).where(_URGENT))
+            )
+        changed = self.session.scalars(
+            stmt.values(read_at=func.now() if read else None).returning(NotificationRow.id)
+        ).all()
+        if changed:
+            self.look_again(user_id)  # his other screens

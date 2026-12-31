@@ -54,7 +54,7 @@ export default function WorkerDesk({ user }: { user: User }) {
   useEffect(() => {
     if (!started && docs) {
       setStarted(true);
-      if (first) void card.open(first);
+      if (first) card.lay(first);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docs, started]);

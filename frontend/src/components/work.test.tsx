@@ -1,10 +1,10 @@
 /* The work pages with a fake server: what Дмитро found on 30.12, and docs/contracts/redesign.md. */
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
 import { Link, Route, RouterProvider, Routes, createMemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { api, type CaseCard, type Doc, type DocPage, type User } from "../api";
+import { api, type BellLine, type CaseCard, type Doc, type DocPage, type User } from "../api";
 import CalendarPage from "../pages/work/CalendarPage";
 import CasesPage from "../pages/work/CasesPage";
 import ChiefDesk from "../pages/work/ChiefDesk";
@@ -14,6 +14,8 @@ import WorkerDesk from "../pages/work/WorkerDesk";
 import { addDays, dmy, todayIso } from "../lib";
 import { Bell } from "./Bell";
 import { ConfirmProvider } from "./Confirm";
+import { Finder } from "./Finder";
+import { ShowDocProvider } from "./ShowDoc";
 import { UndoProvider } from "./Undo";
 
 const bondar = { id: 1, name: "Бондар І.", role: "superchief", load: 0 };
@@ -33,14 +35,15 @@ const app = (user: object, at = "/") => {
   const me = user as User;
   const Desk = me.role === "chief" ? ChiefDesk : me.role === "user" ? WorkerDesk : SuperDesk;
   return mount(
-    <>
+    <ShowDocProvider user={me}>
+      <Finder user={me} />
       <Bell />
       <Link to="/">Робоче місце</Link>
       <Routes>
         <Route path="/" element={<Desk user={me} />} />
         <Route path="/reiestr" element={<Registry user={me} />} />
       </Routes>
-    </>,
+    </ShowDocProvider>,
     at,
   );
 };
@@ -53,6 +56,8 @@ const server = (docs: Doc[]) => {
   vi.spyOn(api, "history").mockResolvedValue([]);
   vi.spyOn(api, "caseChoices").mockResolvedValue([]);
   vi.spyOn(api, "notifications").mockResolvedValue({ unread: 0, lines: [] });
+  vi.spyOn(api, "readNotification").mockResolvedValue(undefined);
+  vi.spyOn(api, "cases").mockResolvedValue([]);
 };
 const card = () => within(screen.getByRole("complementary", { name: "Картка документа" }));
 beforeEach(() => localStorage.clear());
@@ -154,15 +159,96 @@ it("«Реєстр»: a person in the address is asked from the server", async (
   expect(api.documents).toHaveBeenCalledWith(expect.objectContaining({ who: 3, kind: "incoming" }), 0, 20);
 });
 
-it("a line of the bell opens its document and is read (rule 15)", async () => {
+/* --- live.md --- */
+const line = (over: Partial<BellLine> = {}): BellLine => ({ id: 9, document_id: 1, number: "1246", title: "Коваль Д. виконав документ", summary: "", at: new Date().toISOString(), read: false, level: "", ...over });
+const rings = (...lines: BellLine[]) => vi.spyOn(api, "notifications").mockResolvedValue({ unread: lines.filter((l) => !l.read).length, lines });
+const openBell = async () => userEvent.click(await screen.findByRole("button", { name: /Сповіщення, непрочитаних [1-9]/ }));
+const over = () => within(screen.getByRole("dialog", { name: "Документ" }));
+
+it("a line of the bell opens its document over the page and reads all about it (rules 2, 5)", async () => {
   server([doc()]);
-  vi.spyOn(api, "notifications").mockResolvedValue({ unread: 1, lines: [{ id: 9, document_id: 1, number: "1246", title: "Коваль Д. виконав документ", summary: "", at: new Date().toISOString(), read: false }] });
-  const read = vi.spyOn(api, "readNotification").mockResolvedValue(undefined);
+  rings(line());
   app(melnyk);
-  await userEvent.click(await screen.findByRole("button", { name: "Сповіщення, непрочитаних 1" }));
+  await openBell();
   await userEvent.click(screen.getByText("Коваль Д. виконав документ"));
-  expect(read).toHaveBeenCalledWith(9);
-  await waitFor(() => expect(card().getByRole("heading", { name: "Лист щодо звітності" })).toBeTruthy());
+  expect(await over().findByRole("heading", { name: "Лист щодо звітності" })).toBeTruthy();
+  expect(api.readNotification).toHaveBeenCalledWith({ document_id: 1 });
+  expect(screen.getByRole("heading", { name: "Робочий стіл" })).toBeTruthy();
+  await userEvent.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog", { name: "Документ" })).toBeNull();
+});
+
+it("held under the cursor a line is read; brushed, or lying under a still cursor, it is not (rule 2)", async () => {
+  server([doc()]);
+  rings(line(), line({ id: 10, title: "Новий документ", level: "urgent" }));
+  app(melnyk);
+  await openBell();
+  const [ordinary, urgent] = screen.getAllByRole("listitem").filter((li) => li.querySelector(".bell-open"));
+  const wait = () => act(() => new Promise((r) => setTimeout(r, 1300)));
+  const enter = (el: Element, x: number) => fireEvent.pointerEnter(el, { pointerType: "mouse", clientX: x, clientY: 5 });
+  enter(ordinary, 40);
+  fireEvent.pointerLeave(ordinary);
+  await wait();
+  fireEvent.pointerMove(ordinary, { clientX: 41, clientY: 5 });
+  enter(ordinary, 41); // the list moved, not the mouse
+  await wait();
+  enter(urgent, 50);
+  await wait();
+  expect(api.readNotification).not.toHaveBeenCalled();
+  fireEvent.pointerLeave(ordinary);
+  enter(ordinary, 60);
+  await wait();
+  expect(api.readNotification).toHaveBeenCalledWith({ id: 9, read: true });
+  expect(within(urgent).queryByRole("button", { name: "Позначити прочитаним" })).toBeNull();
+}, 10_000);
+
+it("what has just come is said once; an urgent one waits, and goes when read elsewhere (rule 4)", async () => {
+  server([doc()]);
+  rings(line({ id: 1, read: true }));
+  app(melnyk);
+  await screen.findByRole("button", { name: "Сповіщення, непрочитаних 0" });
+  const again = () => act(async () => void window.dispatchEvent(new Event("focus")));
+  rings(line({ id: 2, title: "Нове", level: "urgent" }));
+  await again();
+  expect(within(await screen.findByRole("alert")).getByText("Нове")).toBeTruthy();
+  rings(line({ id: 3, title: "Звичайне" }), line({ id: 2, title: "Нове", level: "urgent" }));
+  await again();
+  expect(within(screen.getByRole("alert")).getByText("Нове")).toBeTruthy();
+  rings(line({ id: 3, title: "Звичайне" }), line({ id: 2, title: "Нове", level: "urgent", read: true }));
+  await again();
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+});
+
+it("Ctrl+K: what waits for him, then a search; Enter opens over the page (rules 6-7)", async () => {
+  server([doc({ state: "review", state_label: "На перевірці" }), doc({ id: 5, number: "1300", summary: "В строк" })]);
+  app(melnyk);
+  await screen.findByRole("heading", { name: "Робочий стіл" });
+  await userEvent.keyboard("{Control>}[KeyK]{/Control}");
+  const box = within(screen.getByRole("dialog", { name: "Пошук" }));
+  expect(await box.findByRole("option", { name: /№ 1246/ })).toBeTruthy();
+  expect(box.queryByRole("option", { name: /№ 1300/ })).toBeNull(); // in other hands and in time
+  await userEvent.type(box.getByRole("combobox"), "Коваль");
+  expect(await box.findByRole("option", { name: /№ 1300/ })).toBeTruthy();
+  expect(api.documents).toHaveBeenLastCalledWith({ q: "Коваль", sort: "state" }, 0, 6);
+  expect(box.getByRole("option", { name: /Коваль Д\..*4 в роботі/ })).toBeTruthy();
+  await userEvent.keyboard("{ArrowDown}{Enter}");
+  expect(await over().findByRole("heading", { name: "В строк" })).toBeTruthy();
+});
+
+it("a document that went on to its next стан closes its window (rule 5)", async () => {
+  server([doc({ state: "review" })]);
+  vi.spyOn(api, "approve").mockResolvedValue(doc({ state: "closed" }));
+  app(melnyk, "/reiestr?view=board");
+  await userEvent.click((await screen.findAllByRole("button", { name: /Лист щодо звітності/ }))[0]);
+  await userEvent.click(over().getByRole("button", { name: /Закрити документ|Прийняти|Перевірено/ }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Документ" })).toBeNull());
+});
+
+it("the document the page itself lays on the table is not read by that (rule 2)", async () => {
+  server([doc()]);
+  app(koval);
+  await screen.findByRole("button", { name: "Виконано" });
+  expect(api.readNotification).not.toHaveBeenCalled();
 });
 
 /* --- the review of 0.7.0 (31.12) --- */
@@ -287,4 +373,14 @@ it("the deadline is neither past nor before the document's date", async () => {
   await type(/^Дата/, 4); // the document's date moved past the deadline already picked
   await userEvent.click(screen.getByRole("button", { name: /Зареєструвати/ }));
   expect(screen.getByText(`Не раніше ${dmy(addDays(todayIso(), 4))}`)).toBeTruthy();
+});
+
+it("the window over the виконавець's desk has its own fields, not the page's (0.8.0)", async () => {
+  server([doc(), doc({ id: 5, number: "1300", summary: "Інший" })]);
+  rings(line({ document_id: 5 }));
+  app(koval);
+  await screen.findByRole("button", { name: "Виконано" });
+  await openBell();
+  await userEvent.click(screen.getByText("Коваль Д. виконав документ"));
+  expect(((await over().findByLabelText(/^Стислий зміст/)) as HTMLInputElement).value).toBe("Інший");
 });

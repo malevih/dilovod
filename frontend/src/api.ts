@@ -138,7 +138,7 @@ export type DocFilter = { kind?: Doc["kind"]; tab?: DocTab; q?: string; who?: nu
 export type DocPage = { rows: Doc[]; counts: Record<DocTab, number> };
 export type Load = { person: Person; work: number; late: number; review: number; closed: number; on_time: number };
 export type HistoryLine = { at: string; name: string; label: string; details: string };
-export type BellLine = { id: number; document_id: number; number: string; title: string; summary: string; at: string; read: boolean };
+export type BellLine = { id: number; document_id: number; number: string; title: string; summary: string; at: string; read: boolean; /** both red; "" — ordinary */ level: "urgent" | "late" | "" };
 const query = (f: Record<string, unknown>) => new URLSearchParams(Object.entries(f).flatMap(([k, v]) => (v === undefined || v === "" || v === null ? [] : [[k, String(v)]])));
 /** The same filter as a file. */
 export const documentsFile = (f: DocFilter) => `/api/documents.xlsx?${query(f)}`;
@@ -305,8 +305,8 @@ export const api = {
   workload: (start?: string, end?: string) => request<Load[]>(`/api/workload?${query({ start, end })}`),
   history: (id: number) => request<HistoryLine[]>(`/api/documents/${id}/history`),
   notifications: () => request<{ unread: number; lines: BellLine[] }>("/api/notifications"),
-  /** without an id: all of them */
-  readNotification: (id?: number) => request<void>("/api/notifications/read", json({ id: id ?? null })),
+  /** one line, everything about one document, or ({}) all but the urgent ones */
+  readNotification: (what: { id?: number; document_id?: number; read?: boolean }) => request<void>("/api/notifications/read", json(what)),
   document: (id: number) => request<Doc>(`/api/documents/${id}`),
   register: (body: { number: string; doc_date: string; resolution_id: number | null; super_deadline: string; addressee_ids: number[]; urgent: boolean; summary: string }) =>
     request<Doc>("/api/documents", json(body)),

@@ -84,9 +84,11 @@ class DocumentFlow:
             bell.remind(actor.user_id or 0)
             return bell.lines(actor)
 
-    def bell_read(self, actor: Actor, line_id: int | None) -> None:
+    def bell_read(
+        self, actor: Actor, line_id: int | None, document_id: int | None, read: bool
+    ) -> None:
         with transaction(self.sessions) as session:
-            Bell(session).read(actor.user_id or 0, line_id)
+            Bell(session).read(actor.user_id or 0, line_id, document_id, read)
 
     def due(self, actor: Actor, start: date, end: date) -> list[Document]:
         with transaction(self.sessions) as session:
@@ -348,6 +350,8 @@ def _ring(
         heard.append((executor, f"Повернули: {after.note}"))
     elif action is AuditAction.DOCUMENT_APPROVED:
         heard.append((executor, "Документ перевірено і закрито"))
+    elif action is AuditAction.DOCUMENT_URGENT and after.urgent and after.state is not State.CLOSED:
+        heard.append((executor or {p.id for p in after.chiefs}, "Виконати в першу чергу"))
     if before and before.executor and before.executor.id not in executor:
         Bell(session).look_again(before.executor.id)  # the document leaves his screen at once
     for ids, title in heard:
