@@ -3,5 +3,6 @@ import react from "@vitejs/plugin-react";
 
 export default defineConfig({
   plugins: [react()],
-  test: { environment: "jsdom", include: ["src/**/*.test.{ts,tsx}"] },
+  // css: theme.test.ts reads the colours
+  test: { css: true, environment: "jsdom", include: ["src/**/*.test.{ts,tsx}"] },
 });

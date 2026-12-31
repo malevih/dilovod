@@ -96,8 +96,8 @@ const PATHS: Record<IconName, ReactNode> = {
   ),
   user: (
     <>
-      <circle cx="12" cy="8" r="4" />
-      <path d="M4 21c0-4 4-6 8-6s8 2 8 6" />
+      <circle cx="12" cy="7.5" r="4" />
+      <path d="M4 20.5c0-4 4-6 8-6s8 2 8 6" />
     </>
   ),
   eye: (
@@ -163,7 +163,7 @@ const PATHS: Record<IconName, ReactNode> = {
   back: <path d="M19 12H5M12 19l-7-7 7-7" />,
   chevron: <path d="M9 6l6 6-6 6" />,
   down: <path d="M6 9l6 6 6-6" />,
-  calendar: <path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4" />,
+  calendar: <path d="M4 6.5h16v14H4zM4 10.5h16M8 3.5v4M16 3.5v4" />,
   chart: (
     <>
       <path d="M3 3v18h18" />
@@ -238,10 +238,10 @@ export function Seg<T extends string>({ label, value, options, onChange }: { lab
 export function Logo({ size = 30, draw = false }: { size?: number; draw?: boolean }) {
   return (
     <svg width={(size * 26) / 30} height={size} viewBox="0 0 26 30" aria-hidden="true" className={draw ? "logo draw" : "logo"}>
-      <path d="M1 1h17l7 7v21H1z" fill="var(--ink)" />
+      <path d="M1 1h17l7 7v21H1z" fill="var(--secondary)" />
       <path d="M18 1v7h7z" fill="var(--ink-3)" />
       <path className="lines" d="M6 13h14M6 18h14M6 23h8" stroke="var(--panel)" strokeWidth="2" pathLength={1} />
-      <rect className="stamp" x="17" y="21" width="5" height="5" fill="var(--accent)" />
+      <rect className="stamp" x="17" y="21" width="5" height="5" fill="var(--primary)" />
     </svg>
   );
 }

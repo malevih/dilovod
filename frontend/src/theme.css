@@ -1,42 +1,47 @@
 /* Every colour, corner, font and duration of the app (stage1-shell.md, rule 1). Components and
-   index.css use these names only. 70-20-10: grey ground, black structure, one blue accent. */
+   index.css use these names only. 70-20-10: ground, secondary, primary. */
 
 :root {
-  /* ground and structure */
-  --ground: #F4F4F2;
+  /* THE PALETTE: to change the look of the whole program change these lines, nothing else.
+     Text on a fill has its own colour (--on-…): theme.test.ts checks that it stays readable. */
+  --primary: #2440E6; /* the main action and «чекає на вас» counters, nothing else (10) */
+  --on-primary: #FFFFFF;
+  --secondary: #111214; /* black fills: the strip, a picked button, «Терміново», the logo, the sign-in desk (20) */
+  --on-secondary: #FFFFFF;
+  --muted-on-secondary: #B9BBC0;
+  --ink: #111214; /* text */
+  --ink-2: #4B4D53;
+  --ink-3: #6C6E74;
+  --ground: #F4F4F2; /* the page, the panels, the lines (70) */
   --panel: #FFFFFF;
   --panel-2: #FAFAF8;
+  --column: #EAEAE7;
   --hover: #ECECE9;
   --line: #E2E2DF;
   --line-2: #EFEFEC;
   --line-strong: #C8C8C4;
-  --ink: #111214;
-  --ink-2: #4B4D53;
-  --ink-3: #6C6E74;
-
-  /* the one accent: the main action and «чекає на вас» counters, nothing else */
-  --accent: #2440E6;
-  --accent-dark: #1A2FAD;
-  --on-accent: #FFFFFF;
+  --dot: #A3A5AA;
 
   /* meaning only: red = прострочено; yellow = призначено начальнику, ще не розписав */
   --late: #C4281C;
-  --late-dark: #A1201A;
+  --on-late: #FFFFFF;
   --late-bg: #FCE9E7;
+  --late-on-secondary: #FF8A7E; /* the red number on the black strip */
   --wait: #D9A400;
   --wait-bg: #FFF4CC;
   --wait-ink: #6B4E00;
+  --manila: #E2B84A; /* the spine of the case on the sign-in page (login 14) */
 
-  /* the sign-in desk (login 14, 30.12): a dark desk, a manila spine — only on the sign-in page,
-     not the yellow of «без виконавця» */
-  --desk: #111214;
-  --desk-line: #18191C;
-  --desk-text: #2E2F34;
-  --desk-word: #1C1D21;
-  --manila: #E2B84A;
-
-  --shade: rgba(17, 18, 20, 0.12);
-  --scrim: rgba(17, 18, 20, 0.4);
+  /* made of the colours above: they follow by themselves */
+  --primary-dark: color-mix(in srgb, var(--primary), black 26%);
+  --late-dark: color-mix(in srgb, var(--late), black 18%);
+  --desk: var(--secondary);
+  --desk-line: color-mix(in srgb, var(--secondary), var(--on-secondary) 3%);
+  --desk-word: color-mix(in srgb, var(--secondary), var(--on-secondary) 5%);
+  --desk-text: color-mix(in srgb, var(--secondary), var(--on-secondary) 12%);
+  --shade: color-mix(in srgb, var(--ink) 12%, transparent);
+  --scrim: color-mix(in srgb, var(--ink) 40%, transparent);
+  --ring: 0 0 0 3px var(--shade);
 
   /* soft, not pills (redesign.md, 30.12): fields and buttons, panels, dialogs, small labels */
   --radius: 10px;
