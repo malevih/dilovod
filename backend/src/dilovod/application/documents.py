@@ -356,7 +356,9 @@ def _ring(
         AuditAction.DOCUMENT_REASSIGNED,
     ):
         if before is None:
-            heard.append(({p.id for p in after.chiefs}, "Новий документ на розпис"))
+            said = f"виконує {_name(after.executor)}" if after.executor else ""
+            said = f"Новий документ, {said}" if said else "Новий документ на розпис"
+            heard.append(({p.id for p in after.chiefs}, said))
         heard.append((executor, "Вам призначено документ"))
     elif action is AuditAction.DOCUMENT_COMPLETED and after.state is State.REVIEW:
         chiefs = {after.leader.id} if after.leader else {p.id for p in after.chiefs}

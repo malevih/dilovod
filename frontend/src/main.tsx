@@ -1,9 +1,8 @@
-/* Entry point: mounts App with the confirm dialog and reports browser errors to the journal. */
+/* Entry point: mounts App and reports browser errors to the journal. */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider, createBrowserRouter } from "react-router-dom";
 import App from "./App";
-import { ConfirmProvider } from "./components/Confirm";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import "@fontsource-variable/inter/wght.css";
 import "@fontsource/ibm-plex-mono/400.css";
@@ -21,9 +20,7 @@ const router = createBrowserRouter([
     path: "*",
     element: (
       <ErrorBoundary resetKey="">
-        <ConfirmProvider>
-          <App />
-        </ConfirmProvider>
+        <App />
       </ErrorBoundary>
     ),
   },

@@ -53,9 +53,6 @@ export function useAction() {
  *  are on the server, to send only what changed. Saves go one after another, in order: leaving two
  *  fields quickly loses neither. commit() says whether the values are on the server: an action
  *  after it («Виконано») must not go on with the old ones. */
-/** Signed in again over the page (App.tsx): what could not be saved is tried again. */
-export const SESSION_BACK = "dilovod:session-back";
-
 export function useAutosave<T>(values: T, save: (values: T, onServer: T) => Promise<unknown>) {
   const asked = useRef(JSON.stringify(values)); // the last values given to save()
   const server = useRef(values);

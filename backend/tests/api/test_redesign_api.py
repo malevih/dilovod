@@ -51,7 +51,7 @@ def _counts(office: Office, who: str, **params: Any) -> dict[str, int]:
 
 
 def test_1_one_executor(office: Office) -> None:
-    for people in (("koval", "tkach"), ("melnyk", "koval")):
+    for people in (("koval", "tkach"), ("melnyk", "koval", "tkach")):
         assert office.register(*people).status_code == 400
 
 

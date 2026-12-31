@@ -145,3 +145,13 @@ def test_a_closed_session_leaves_its_tab_at_once(url: str) -> None:
     assert anna_phone.get("/api/me").status_code == 401
     assert anna_pc.get("/api/me").status_code == 200
     assert pc.events.empty()  # session_closed is the admin's event; the PC tab saw nothing
+
+
+def test_signing_out_leaves_every_tab_of_that_browser_at_once(url: str) -> None:
+    """first-trial.md, rule 15: «Вийти» in one tab; the other must not go on showing documents."""
+    pc, phone = _client(url, "anna"), _client(url, "anna")
+    tab, other = Stream(pc), Stream(phone)
+    time.sleep(0.3)
+    assert httpx.post(f"{url}/api/logout", cookies=dict(pc.cookies)).status_code == 204
+    assert tab.events.get(timeout=5) == {"action": "session_ended"}
+    assert phone.get("/api/me").status_code == 200 and other.events.empty()
