@@ -65,6 +65,9 @@
 	handle {
 		root * /srv
 		try_files {path} /index.html
+		# the page itself is asked for every time: after an update nobody sees the old version
+		@page not path /assets/*
+		header @page Cache-Control no-cache
 		file_server
 	}
 }

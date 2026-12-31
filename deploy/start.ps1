@@ -1971,6 +1971,15 @@ function Show-Panel {
         }
         $printLabel.Text = "Відбиток сертифіката (SHA-256):`r`n" + (Get-Fingerprint)
         foreach ($page in $tabs.TabPages) { Update-PageLayout $page }  # after the texts above are in
+        # the program folder is new and the running program is not: said at once, not left to be found on a tab
+        if ($updateButton.Enabled) {
+            $form.Refresh()
+            $text = "Готова нова версія Діловода: $package. Зараз працює $installed.`n`nОновити зараз? Перед цим Діловод збереже копію бази."
+            if ([System.Windows.Forms.MessageBox]::Show($text, 'Діловод', 'YesNo', 'Question') -eq 'Yes') {
+                $tabs.SelectedTab = $tUpdate  # PerformClick works only on a button that is seen
+                $updateButton.PerformClick()
+            }
+        }
     })
     [void]$form.ShowDialog()
 }
