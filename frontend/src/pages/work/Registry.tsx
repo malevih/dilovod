@@ -1,10 +1,12 @@
 /* «Реєстр» (redesign.md, rules 6–8): every document the person sees, as a list, a board or by
    people. What is chosen is in the address: it stays on reload and on «Назад». */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, documentsFile, type Doc, type DocFilter, type DocPage, type DocTab, type Load, type User } from "../../api";
 import { ListTable, NothingFound, useList, type Column } from "../../components/DataTable";
+import { Over } from "../../components/Over";
 import { DocCard, OVERSEER, Problem } from "../../components/DocCard";
+import { flyFrom, placesOf } from "../../components/motion";
 import { docColumns, Due, rowClass, useOpenDoc } from "../../components/doc";
 import { useFresh, useNewest, useOffice } from "../../components/hooks";
 import { Loading, Pager, SearchBox, Seg, Strip, Urgent } from "../../components/ui";
@@ -109,7 +111,7 @@ export default function Registry({ user }: { user: User }) {
       onClose={card.close}
       onDirty={card.setDirty}
       onChanged={(d) => {
-        card.refresh(d);
+        (view === "board" ? card.settle : card.refresh)(d);
         void list.load();
         setStamp((n) => n + 1);
       }}
@@ -174,10 +176,9 @@ export default function Registry({ user }: { user: User }) {
       {view === "people" && <People q={q} period={period} onPick={(id) => (setQ(""), put({ view: "", who: String(id), tab: "" }))} />}
       {view === "board" && <Board stamp={stamp} base={base} onOpen={card.open} onAll={(t) => put(t === "prepared" ? { view: "", kind: t, tab: "" } : { view: "", tab: t })} />}
       {view === "board" && beside && (
-        <div className="over">
-          <div className="over-bg" onClick={card.close} aria-hidden="true" />
+        <Over label="Документ" onClose={card.close}>
           {beside}
-        </div>
+        </Over>
       )}
       {view === "list" && (
         <div className="beside">
@@ -237,6 +238,9 @@ function Board({ base, stamp, onOpen, onAll }: { base: DocFilter; /** another on
   const [pages, setPages] = useState<[DocTab, string, string, DocPage][] | null>(null);
   const [failed, setFailed] = useState("");
   const newest = useNewest();
+  const board = useRef<HTMLDivElement>(null);
+  const was = useRef<ReturnType<typeof placesOf> | null>(null);
+  const drawn = useRef("");
   const key = JSON.stringify(base);
   const load = useCallback(async () => {
     const filter = JSON.parse(key) as DocFilter;
@@ -245,6 +249,9 @@ function Board({ base, stamp, onOpen, onAll }: { base: DocFilter; /** another on
     await newest(
       Promise.all(columns.map(([tab]) => api.documents({ ...filter, tab, sort: byDate(tab) ? "date" : "state", desc: byDate(tab) }, 0, ON_BOARD))),
       (found) => {
+        // the same board anew: what moved flies; another filter is another board
+        was.current = board.current && drawn.current === key ? placesOf(board.current) : null;
+        drawn.current = key;
         setPages(columns.map(([tab, label, look], i) => [tab, label, look, found[i]]));
         setFailed("");
       },
@@ -256,21 +263,27 @@ function Board({ base, stamp, onOpen, onAll }: { base: DocFilter; /** another on
     return () => clearTimeout(t);
   }, [load, stamp]);
   useFresh(load, false);
+  useLayoutEffect(() => {
+    if (board.current && was.current) flyFrom(board.current, was.current);
+    was.current = null;
+  }, [pages]);
   if (!pages) return failed ? <Problem text={failed} /> : <Loading />;
   return (
     <>
       <Problem text={failed} />
-      <div className="board" style={{ ["--n" as string]: pages.length }}>
+      <div className="board" ref={board} style={{ ["--n" as string]: pages.length }}>
         {pages.map(([tab, label, look, page]) => (
           <section key={tab}>
             <h2>
               <i className={look} aria-hidden="true" />
               {label}
-              <span className="muted num">{page.counts[tab]}</span>
+              <span className="muted num" key={page.counts[tab]}>
+                {page.counts[tab]}
+              </span>
             </h2>
             <ul>
               {page.rows.map((d) => (
-                <li key={d.id}>
+                <li key={d.id} data-id={d.id} data-column={tab}>
                   <button type="button" className={d.urgent && d.state !== "closed" ? "urgent-card" : undefined} onClick={() => onOpen(d)}>
                     <span className="muted">
                       {docNo(d.number)}

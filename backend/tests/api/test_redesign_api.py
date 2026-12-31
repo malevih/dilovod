@@ -14,6 +14,7 @@ from openpyxl import load_workbook
 from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 
+from dilovod.infrastructure.db.bell import Bell
 from dilovod.infrastructure.db.documents import Documents
 
 TODAY = datetime.now(ZoneInfo("Europe/Kyiv")).date()  # the office's day, wherever the tests run
@@ -283,3 +284,48 @@ def test_2_the_bell_of_the_former_executor_forgets_the_document(office: Office) 
     # given back: his lines are his again, and one more
     office.ok("melnyk", "post", f"{url}/reassign", executor_id=office.ids["koval"])
     assert office.ok("koval", "get", "/api/notifications")["unread"] == 2
+
+
+def _bell(office: Office, who: str) -> dict[str, tuple[str, bool]]:
+    """№ → (level, read)."""
+    lines = office.ok(who, "get", "/api/notifications")["lines"]
+    return {x["number"]: (x["level"], x["read"]) for x in lines}
+
+
+def test_live_3_all_read_but_the_urgent_until_opened(office: Office) -> None:
+    urgent = _register(office, "koval", number="1", urgent=True)
+    _register(office, "koval", number="2")
+    read = "/api/notifications/read"
+    office.ok("koval", "post", read)
+    assert _bell(office, "koval") == {"1": ("urgent", False), "2": ("", True)}
+    office.ok("tkach", "post", read, document_id=urgent)  # nobody else's
+    assert _bell(office, "koval")["1"] == ("urgent", False)
+    office.ok("koval", "post", read, document_id=urgent)
+    assert _bell(office, "koval")["1"] == ("urgent", True)
+    line = office.ok("koval", "get", "/api/notifications")["lines"][0]["id"]
+    office.ok("koval", "post", read, id=line, read=False)
+    assert office.ok("koval", "get", "/api/notifications")["unread"] == 1
+    assert office.ask("koval", "post", read, read=False).status_code == 400
+
+
+def test_live_1_overdue_is_red_and_4_made_urgent_is_told(office: Office) -> None:
+    _register(office, "koval", number="1", due=-3)
+    office.ok("koval", "post", "/api/notifications/read")
+    lines = office.ok("koval", "get", "/api/notifications")["lines"]
+    assert {x["level"] for x in lines if x["title"].startswith("Прострочено")} == {"late"}
+    doc = _register(office, "melnyk", number="2")
+    office.ok("bondar", "put", f"/api/documents/{doc}/urgent", urgent=True)
+    assert _titles(office, "melnyk")[0] == "Виконати в першу чергу"
+    office.ok("bondar", "put", f"/api/documents/{doc}/urgent", urgent=False)
+    assert _bell(office, "melnyk")["2"][0] == ""
+
+
+def test_live_4_reading_tells_his_other_screens(
+    office: Office, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _register(office, "koval")
+    told: list[int] = []
+    monkeypatch.setattr(Bell, "look_again", lambda _, user_id: told.append(user_id))
+    for _ in range(2):  # the second time nothing changes: no event, or the screens would circle
+        office.ok("koval", "post", "/api/notifications/read")
+    assert told == [office.ids["koval"]]

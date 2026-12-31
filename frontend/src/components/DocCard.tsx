@@ -1,7 +1,7 @@
 /* The card of one document, beside the list (docs/contracts/redesign.md, rule 10): where it is
    now, what this person may do with it, what is known about it, its journal. Who may do what is
    decided by the server; the parts here only hide what would certainly be refused. */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { api, type DictionaryItem, type Doc, type DocFields, type HistoryLine, type PersonPick, type UndoAction, type User } from "../api";
 import { daysLeft, dmy, docNo, dueOf, holder, message, todayIso, when } from "../lib";
 import { Edited } from "./doc";
@@ -279,6 +279,7 @@ function ReopenPart({ doc, busy, act, onDirty }: Part & Typing) {
 
 /** A reason one cannot go on without. */
 function Why({ label, missing, button, busy, onSend, onDirty }: { label: string; missing: string; button: string; busy: boolean; onSend: (text: string) => void } & Typing) {
+  const uid = useId(); // the window over the page may show a second card
   const [text, setText] = useState("");
   const [tried, setTried] = useState(false);
   const dirty = text.trim() !== "";
@@ -295,8 +296,8 @@ function Why({ label, missing, button, busy, onSend, onDirty }: { label: string;
         else setTried(true);
       }}
     >
-      <Field label={label} htmlFor="why" required error={tried && !dirty ? missing : ""}>
-        <TextField id="why" value={text} onChange={setText} autoFocus />
+      <Field label={label} htmlFor={uid + "why"} required error={tried && !dirty ? missing : ""}>
+        <TextField id={uid + "why"} value={text} onChange={setText} autoFocus />
       </Field>
       <button className="btn2" disabled={busy}>
         {button}
@@ -307,6 +308,7 @@ function Why({ label, missing, button, busy, onSend, onDirty }: { label: string;
 
 /** Another виконавець, for whoever leads the document. */
 function PeoplePart({ doc, user, people, busy, act }: Part) {
+  const uid = useId(); // the window over the page may show a second card
   const [open, setOpen] = useState(false);
   const [executor, setExecutor] = useState<PersonPick[]>([]);
   useEffect(() => setExecutor([]), [doc.executor?.id]);
@@ -320,8 +322,8 @@ function PeoplePart({ doc, user, people, busy, act }: Part) {
   return (
     <section className="do">
       <div className="do-row">
-        <Field label="Новий виконавець" htmlFor="other">
-          <PeoplePicker id="other" label="Новий виконавець" people={allowed} chosen={executor} onChange={setExecutor} single />
+        <Field label="Новий виконавець" htmlFor={uid + "other"}>
+          <PeoplePicker id={uid + "other"} label="Новий виконавець" people={allowed} chosen={executor} onChange={setExecutor} single />
         </Field>
         <button type="button" className="btn2" disabled={busy || !executor.length} onClick={() => act(() => api.reassign(doc.id, executor[0].id, null))}>
           Змінити
@@ -348,6 +350,7 @@ const LABELS: Record<string, string> = { summary: "стислий зміст" };
 /** The fields of the виконавець, or of the підготовлений's author. No «Зберегти»:
  *  a field is saved when one leaves it, and only that field goes (redesign.md, rule 4). */
 function WorkPart({ doc, user, people, items, busy, act, flush, onSaved }: Part & { flush: { current: () => Promise<boolean> }; onSaved: (d: Doc) => void }) {
+  const uid = useId(); // the window over the page may show a second card
   const prepared = doc.kind === "prepared";
   const form = useForm<Work>(workValues(doc));
   const v = form.values;
@@ -400,26 +403,26 @@ function WorkPart({ doc, user, people, items, busy, act, flush, onSaved }: Part 
   return (
     <div className="work-form">
       <Block n={1} title="Документ">
-        <Field label="Стислий зміст" htmlFor="w-sum" required={!prepared} error={tried && !v.summary.trim() ? `Впишіть ${LABELS.summary}` : ""}>
-          <TextField id="w-sum" value={v.summary} onChange={(x) => form.set("summary", x)} onBlur={leave} placeholder="Про що документ" clearLabel="Очистити стислий зміст" />
+        <Field label="Стислий зміст" htmlFor={uid + "w-sum"} required={!prepared} error={tried && !v.summary.trim() ? `Впишіть ${LABELS.summary}` : ""}>
+          <TextField id={uid + "w-sum"} value={v.summary} onChange={(x) => form.set("summary", x)} onBlur={leave} placeholder="Про що документ" clearLabel="Очистити стислий зміст" />
         </Field>
         <div className="fields three">
-          <Field label="Гриф" htmlFor="w-grif">
-            <Choice id="w-grif" items={items} kind="classification" value={v.classification_id} onChange={(x) => pick("classification_id", x)} />
+          <Field label="Гриф" htmlFor={uid + "w-grif"}>
+            <Choice id={uid + "w-grif"} items={items} kind="classification" value={v.classification_id} onChange={(x) => pick("classification_id", x)} />
           </Field>
-          <Field label="№ примірника" htmlFor="w-copy">
-            <TextField id="w-copy" value={v.copy_number} onChange={(x) => form.set("copy_number", x)} onBlur={leave} placeholder="1" clearLabel="Очистити № примірника" />
+          <Field label="№ примірника" htmlFor={uid + "w-copy"}>
+            <TextField id={uid + "w-copy"} value={v.copy_number} onChange={(x) => form.set("copy_number", x)} onBlur={leave} placeholder="1" clearLabel="Очистити № примірника" />
           </Field>
-          <Field label="Аркушів" htmlFor="w-sheets">
-            <NumberField id="w-sheets" value={v.sheets} onChange={(x) => form.set("sheets", x)} onBlur={leave} placeholder="3" />
+          <Field label="Аркушів" htmlFor={uid + "w-sheets"}>
+            <NumberField id={uid + "w-sheets"} value={v.sheets} onChange={(x) => form.set("sheets", x)} onBlur={leave} placeholder="3" />
           </Field>
         </div>
         {prepared && (
           <div className="fields">
             <DateField label="Дата" value={v.doc_date} onChange={(x) => x && x !== v.doc_date && pick("doc_date", x)} />
             {user.role !== "chief" && (
-              <Field label="Начальник" htmlFor="w-chief">
-                <select id="w-chief" className="input sel" value={v.chief_id} onChange={(e) => pick("chief_id", Number(e.target.value))}>
+              <Field label="Начальник" htmlFor={uid + "w-chief"}>
+                <select id={uid + "w-chief"} className="input sel" value={v.chief_id} onChange={(e) => pick("chief_id", Number(e.target.value))}>
                   {people
                     .filter((p) => p.role === "chief")
                     .map((p) => (
@@ -490,6 +493,7 @@ function afterDone(d: Doc, people: PersonPick[]) {
 
 /** «Створено документ»: which one — from one's own, or a new one here. */
 function LinkPart({ doc, people, value, busy, act, onPick }: { doc: Doc; people: PersonPick[]; value: number | null; busy: boolean; act: Act; onPick: (id: number | null) => void }) {
+  const uid = useId(); // the window over the page may show a second card
   const [mine, setMine] = useState<Doc[]>([]);
   const [number, setNumber] = useState("");
   const executor = doc.executor?.id;
@@ -508,8 +512,8 @@ function LinkPart({ doc, people, value, busy, act, onPick }: { doc: Doc; people:
   };
   return (
     <div className="fields link-part">
-      <Field label="Підготовлений документ" htmlFor="w-link">
-        <select id="w-link" className="input sel" value={value ?? ""} onChange={(e) => onPick(e.target.value ? Number(e.target.value) : null)}>
+      <Field label="Підготовлений документ" htmlFor={uid + "w-link"}>
+        <select id={uid + "w-link"} className="input sel" value={value ?? ""} onChange={(e) => onPick(e.target.value ? Number(e.target.value) : null)}>
           <option value="">— оберіть —</option>
           {mine.map((p) => (
             <option key={p.id} value={p.id}>
@@ -519,10 +523,10 @@ function LinkPart({ doc, people, value, busy, act, onPick }: { doc: Doc; people:
           ))}
         </select>
       </Field>
-      <Field label="Або новий" htmlFor="w-new">
+      <Field label="Або новий" htmlFor={uid + "w-new"}>
         <span className="prefixed">
           <span>№ 13/</span>
-          <input id="w-new" className="input" value={number} onChange={(e) => setNumber(e.target.value)} placeholder="412" />
+          <input id={uid + "w-new"} className="input" value={number} onChange={(e) => setNumber(e.target.value)} placeholder="412" />
           <button type="button" className="btn2" disabled={busy || !number.trim()} onClick={() => act(create)}>
             Створити
           </button>
@@ -534,6 +538,7 @@ function LinkPart({ doc, people, value, busy, act, onPick }: { doc: Doc; people:
 
 /** Into a справа from the list, or a new one (whoever starts it answers for it). */
 function CasePart({ doc, busy, act }: { doc: Doc; busy: boolean; act: Act }) {
+  const uid = useId(); // the window over the page may show a second card
   const [choices, setChoices] = useState<{ id: number; number: string; title: string }[]>([]);
   const [fresh, setFresh] = useState(false);
   const [number, setNumber] = useState("");
@@ -548,8 +553,8 @@ function CasePart({ doc, busy, act }: { doc: Doc; busy: boolean; act: Act }) {
   const file = (body: Parameters<typeof api.fileDocument>[1]) => act(() => api.fileDocument(doc.id, body), { text: "Долучено до справи", action: "document_filed" });
   return (
     <>
-      <Field label="Долучити до справи" htmlFor="c-pick">
-        <select id="c-pick" className="input sel" disabled={busy} value={fresh ? "new" : (now ?? "")} onChange={(e) => (e.target.value === "new" ? setFresh(true) : e.target.value && file({ case_id: Number(e.target.value) }))}>
+      <Field label="Долучити до справи" htmlFor={uid + "c-pick"}>
+        <select id={uid + "c-pick"} className="input sel" disabled={busy} value={fresh ? "new" : (now ?? "")} onChange={(e) => (e.target.value === "new" ? setFresh(true) : e.target.value && file({ case_id: Number(e.target.value) }))}>
           {!now && <option value="">Обрати пізніше</option>}
           {choices.map((c) => (
             <option key={c.id} value={c.id}>

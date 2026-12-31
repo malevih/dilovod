@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, type Doc, type User } from "../../api";
 import { ListTable, NothingFound, useList } from "../../components/DataTable";
+import { Over } from "../../components/Over";
 import { DocCard, Problem } from "../../components/DocCard";
 import { docColumns, docText, rowClass, useOpenDoc } from "../../components/doc";
 import { useFresh, useNewest, useOffice } from "../../components/hooks";
@@ -220,8 +221,7 @@ export default function CalendarPage({ user }: { user: User }) {
       )}
       {shownDay && <Day key={shownDay} iso={shownDay} docs={on(shownDay)} opened={card.doc?.id ?? null} onOpen={card.open} onClose={view === "month" ? () => setDay(null) : undefined} />}
       {card.doc && (
-        <div className="over">
-          <div className="over-bg" onClick={card.close} aria-hidden="true" />
+        <Over label="Документ" onClose={card.close}>
           <DocCard
             doc={card.doc}
             user={user}
@@ -230,11 +230,11 @@ export default function CalendarPage({ user }: { user: User }) {
             onClose={card.close}
             onDirty={card.setDirty}
             onChanged={(d) => {
-              card.refresh(d);
+              card.settle(d);
               void load();
             }}
           />
-        </div>
+        </Over>
       )}
     </Page>
   );

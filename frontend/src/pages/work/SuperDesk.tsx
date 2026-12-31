@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { api, type Doc, type DocTab, type PersonPick, type User } from "../../api";
 import { ListTable, NothingFound } from "../../components/DataTable";
 import { Choice, DocCard, Problem } from "../../components/DocCard";
+import { Over } from "../../components/Over";
 import { docColumns, rowClass, useOpenDoc } from "../../components/doc";
 import { DateField, Field, TextField } from "../../components/form";
 import { useAction, useForm, useOffice } from "../../components/hooks";
@@ -84,8 +85,7 @@ export default function SuperDesk({ user }: { user: User }) {
         )}
       </div>
       {card.doc && (
-        <div className="over">
-          <div className="over-bg" onClick={card.close} aria-hidden="true" />
+        <Over label="Документ" onClose={card.close}>
           <DocCard
             doc={card.doc}
             user={user}
@@ -94,12 +94,12 @@ export default function SuperDesk({ user }: { user: User }) {
             onClose={card.close}
             onDirty={card.setDirty}
             onChanged={(d) => {
-              card.refresh(d);
+              card.settle(d);
               void list.load();
             }}
             place={{ at, of: rows.length, go: (step) => card.open(rows[at + step]) }}
           />
-        </div>
+        </Over>
       )}
     </div>
   );

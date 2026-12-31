@@ -19,6 +19,7 @@ from dilovod.application.undo import Undo
 from dilovod.domain.audit import AuditAction
 from dilovod.domain.cases import Location
 from dilovod.domain.documents import DocKind, Document, Fields
+from dilovod.domain.errors import InputError
 from dilovod.infrastructure.db.documents import Filter
 
 router = APIRouter(tags=["office"])
@@ -156,6 +157,7 @@ class LineOut(BaseModel):
     summary: str
     at: datetime
     read: bool
+    level: str
 
 
 class BellOut(BaseModel):
@@ -177,6 +179,7 @@ def notifications(actor: CurrentActor, request: Request) -> BellOut:
                 summary=x.summary,
                 at=x.at,
                 read=x.read,
+                level=x.level,
             )
             for x in lines
         ],
@@ -184,12 +187,18 @@ def notifications(actor: CurrentActor, request: Request) -> BellOut:
 
 
 class ReadIn(BaseModel):
-    id: Annotated[int, Field(ge=1, le=2**63 - 1)] | None = None  # None: «Прочитати всі»
+    """Neither id nor document_id: «Прочитати всі»."""
+
+    id: Id | None = None
+    document_id: Id | None = None
+    read: bool = True  # false: back to unread, one line only
 
 
 @router.post("/api/notifications/read", status_code=204)
 def notifications_read(body: ReadIn, actor: CurrentActor, request: Request) -> None:
-    _flow(request).bell_read(actor, body.id)
+    if not body.read and body.id is None:
+        raise InputError("Непрочитаним роблять одне сповіщення.")
+    _flow(request).bell_read(actor, body.id, body.document_id, body.read)
 
 
 class RegisterIn(BaseModel):

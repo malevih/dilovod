@@ -20,6 +20,8 @@ import Registry from "./pages/work/Registry";
 import SuperDesk from "./pages/work/SuperDesk";
 import WorkerDesk from "./pages/work/WorkerDesk";
 import { Bell } from "./components/Bell";
+import { Finder } from "./components/Finder";
+import { ShowDocProvider } from "./components/ShowDoc";
 import { HelpDrawer } from "./components/HelpDrawer";
 import { MAIN_LABEL } from "./lib";
 import StatsPage from "./pages/StatsPage";
@@ -81,6 +83,7 @@ export default function App() {
   return (
     <LiveProvider>
     <UndoProvider>
+    <ShowDocProvider user={user}>
     <div className="shell">
       <Header
         user={user}
@@ -123,6 +126,7 @@ export default function App() {
       </main>
       {expired && <SessionExpired onLogin={loginAgain} />}
     </div>
+    </ShowDocProvider>
     </UndoProvider>
     </LiveProvider>
   );
@@ -223,6 +227,7 @@ function Header({ user, onLogout, onProfile }: { user: User; onLogout: () => voi
         )}
       </nav>
       <span className="spacer" />
+      <Finder user={user} />
       {user.role !== "admin" && <Bell />}
       <div className="me-wrap" ref={wrap}>
         <button type="button" className="me" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>

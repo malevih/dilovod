@@ -91,6 +91,9 @@ export function useAutosave<T>(values: T, save: (values: T, onServer: T) => Prom
   return { commit, reset, error, unsaved };
 }
 
+/** A document was changed in the window over the page: the page under it asks again. */
+export const DOC_CHANGED = "dilovod:doc-changed";
+
 /** The page's data: now (unless ``now`` is false: the page asks itself), when one comes back to the window, and when the bell rings. */
 export function useFresh(load: () => unknown, now = true) {
   const latest = useRef(load);
@@ -99,7 +102,11 @@ export function useFresh(load: () => unknown, now = true) {
     if (now) latest.current();
     const back = () => void latest.current();
     window.addEventListener("focus", back);
-    return () => window.removeEventListener("focus", back);
+    window.addEventListener(DOC_CHANGED, back);
+    return () => {
+      window.removeEventListener("focus", back);
+      window.removeEventListener(DOC_CHANGED, back);
+    };
   }, [now]);
   useLive((e) => e.action === "notified", () => void latest.current());
 }

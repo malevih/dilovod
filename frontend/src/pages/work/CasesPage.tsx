@@ -1,6 +1,7 @@
 /* «Справи» (redesign.md, rule 12): the справи on the left, what is filed in the open one on the
    right; its відповідальний fills том, аркуші and where the copy is right in the row. */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api, type CaseCard, type CaseEntry, type CaseRow, type Location, type PersonPick, type User } from "../../api";
 import { ListTable, NothingFound, useList, type Column } from "../../components/DataTable";
 import { OVERSEER, Problem } from "../../components/DocCard";
@@ -24,7 +25,12 @@ const entryText = (e: CaseEntry) => `${e.number} ${e.summary ?? ""}`;
 export default function CasesPage({ user }: { user: User }) {
   const { people } = useOffice();
   const [cases, setCases] = useState<CaseRow[] | null>(null);
-  const [open, setOpen] = useState<number | null>(null);
+  const [params] = useSearchParams();
+  const wanted = Number(params.get("case")) || null; // from Ctrl+K
+  const [open, setOpen] = useState<number | null>(wanted);
+  useEffect(() => {
+    if (wanted) setOpen(wanted);
+  }, [wanted]);
   const [card, setCard] = useState<CaseCard | null>(null);
   const [failed, setFailed] = useState("");
   const [tab, setTab] = useState<Tab>("");
