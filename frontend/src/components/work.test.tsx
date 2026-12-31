@@ -404,6 +404,24 @@ it("another співробітник picked takes the place of the first (rule 2
   expect(within(screen.getByRole("list", { name: "Вибрано: Кому розписати" })).getAllByRole("listitem").map((x) => x.textContent)).toEqual([tkach.name]);
 });
 
+it("начальники come first in the list, and one співробітник goes with them (rule 18)", async () => {
+  server([]);
+  vi.mocked(api.people).mockResolvedValue([koval, melnyk, tkach] as never);
+  const register = vi.spyOn(api, "register").mockResolvedValue(doc());
+  app(bondar);
+  const box = await screen.findByRole("combobox", { name: "Кому розписати" });
+  const pick = async (name: RegExp) => (await userEvent.click(box), await userEvent.click(await screen.findByRole("option", { name })));
+  await userEvent.click(box);
+  expect(within(await screen.findByRole("listbox")).getAllByRole("option").map((x) => x.querySelector("b")!.textContent)).toEqual([melnyk.name, koval.name, tkach.name]);
+  await pick(/Коваль/);
+  await pick(/Мельник/);
+  await pick(/Ткач/); // the виконавець is one: takes the place of Коваль, the начальник stays
+  await userEvent.type(screen.getByLabelText(/^Вх\. №/), "1251");
+  await userEvent.click(screen.getByRole("button", { name: "Через 3 дн." }));
+  await userEvent.click(screen.getByRole("button", { name: /Зареєструвати/ }));
+  expect(register).toHaveBeenCalledWith(expect.objectContaining({ addressee_ids: [melnyk.id, tkach.id] }));
+});
+
 it("the deadline of a document in work is moved from its card (rule 1)", async () => {
   const open = doc({ super_deadline: addDays(todayIso(), 5), dept_deadline: null });
   server([open]);
@@ -489,7 +507,7 @@ it("a співробітник picked closes the list: it would cover the deadli
   await userEvent.click(screen.getByRole("button", { name: "Прибрати Коваль Д." }));
   await userEvent.click(box);
   await userEvent.click(await screen.findByRole("option", { name: /Мельник/ }));
-  expect(screen.queryByRole("option", { name: /Коваль/ })).toBeNull(); // начальники: the list stays for one more
+  expect(screen.getByRole("option", { name: /Коваль/ })).toBeTruthy(); // a начальник: the list stays for one more
 });
 
 it("a № already in the journal is said by its field, and nothing typed is lost (rule 17)", async () => {

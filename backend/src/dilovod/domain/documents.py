@@ -144,8 +144,8 @@ def register(
     urgent: bool = False,
     summary: str = "",
 ) -> Document:
-    """A new incoming document: only what the суперначальник writes. The розпис: начальники, or
-    exactly one співробітник, who is then the executor at once."""
+    """A new incoming document: only what the суперначальник writes. The розпис: начальники
+    and at most one співробітник, who is then the executor at once (first-trial.md, rule 18)."""
     if actor.role not in _OVERSEERS:
         raise ForbiddenError("Реєструє вхідні суперначальник.")
     number = _text(number, "№", MAX_NUMBER).removeprefix("№").strip()  # the sign is always shown
@@ -160,15 +160,14 @@ def register(
     for person in addressees:
         if person.blocked:
             raise InputError(f"{person.name}: обліковий запис заблоковано.")
-    roles = {p.role for p in addressees}
-    chiefs: tuple[Person, ...] = ()
-    executor: Person | None = None
-    if roles == {Role.CHIEF}:
-        chiefs = addressees
-    elif roles == {Role.USER} and len(addressees) == 1:
-        executor = addressees[0]
-    else:
-        raise InputError("Розпис: один чи кілька начальників або рівно один співробітник.")
+    chiefs = tuple(p for p in addressees if p.role is Role.CHIEF)
+    users = [p for p in addressees if p.role is Role.USER]
+    if len(users) > 1 or len(chiefs) + len(users) != len(addressees):
+        raise InputError("Розпис: начальники й не більше одного співробітника.")
+    executor = users[0] if users else None
+    chief: Person | None = None
+    if executor and chiefs:  # who reviews: his own начальник, or the first one picked
+        chief = next((p for p in chiefs if p.id == executor.chief_id), chiefs[0])
     document = Document(
         id=0,
         number=number,
@@ -176,6 +175,7 @@ def register(
         super_deadline=super_deadline,
         addressees=addressees,
         chiefs=chiefs,
+        chief=chief,
         executor=executor,
         resolution_id=resolution_id,
         urgent=urgent,

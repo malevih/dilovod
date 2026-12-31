@@ -27,7 +27,9 @@ export function PeoplePicker({
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const text = q.trim().toLowerCase();
-  const found = people.filter((p) => p.name.toLowerCase().includes(text) && !chosen.some((c) => c.id === p.id));
+  const found = people
+    .filter((p) => p.name.toLowerCase().includes(text) && !chosen.some((c) => c.id === p.id))
+    .sort((a, b) => Number(a.role === "user") - Number(b.role === "user")); // начальники first
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
@@ -35,10 +37,11 @@ export function PeoplePicker({
     return () => document.removeEventListener("mousedown", away);
   }, [open]);
   const add = (p: PersonPick) => {
-    onChange(single ? [p] : [...chosen, p]);
+    // one співробітник at most: the виконавець; the next one takes his place (first-trial.md, rule 18)
+    onChange(single ? [p] : [...chosen.filter((c) => p.role !== "user" || c.role !== "user"), p]);
     setQ("");
     setAt(0);
-    if (single || p.role === "user") setOpen(false); // nobody else goes beside a співробітник
+    if (single || p.role === "user") setOpen(false); // it would cover the deadline (rule 16)
     input.current?.focus();
   };
   return (

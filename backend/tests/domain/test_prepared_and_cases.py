@@ -41,9 +41,18 @@ def test_registration_on_one_employee_starts_the_work() -> None:
     assert (doc.state, doc.executor, doc.chiefs) == (State.WORK, KOVAL, ())
 
 
+def test_chiefs_with_an_employee_the_work_starts_and_one_of_them_reviews() -> None:
+    """first-trial.md, rule 18: his own начальник, or the first one picked."""
+    doc = register(MELNYK, KOVAL, SHEVCHENKO)
+    assert (doc.state, doc.executor, doc.leader) == (State.WORK, KOVAL, MELNYK)
+    assert doc.chiefs == (MELNYK, SHEVCHENKO)
+    his = replace(KOVAL, chief_id=SHEVCHENKO.id)
+    assert register(MELNYK, SHEVCHENKO, his).leader == SHEVCHENKO
+
+
 @pytest.mark.parametrize(
     "people",
-    [(), (MELNYK, KOVAL), (KOVAL, TKACH), (MELNYK, MELNYK), (BONDAR,)],
+    [(), (KOVAL, TKACH), (MELNYK, KOVAL, TKACH), (MELNYK, MELNYK), (BONDAR,)],
 )
 def test_what_a_rozpys_cannot_be(people: tuple[Person, ...]) -> None:
     with pytest.raises(InputError):

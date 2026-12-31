@@ -31,8 +31,27 @@ def test_2_registered_on_one_employee(office: Office) -> None:
     assert office.numbers("koval", who=office.ids["koval"]) == ["214"]
 
 
+def test_2a_registered_on_chiefs_with_an_employee(office: Office) -> None:
+    doc = office.register("melnyk", "shevchenko", "koval").json()
+    assert (doc["state_label"], doc["executor"]["name"], doc["chief"]["name"]) == (
+        "В роботі",
+        "Коваль А.",
+        "Мельник А.",
+    )
+
+    def heard(who: str) -> list[str]:
+        return [x["title"] for x in office.ok(who, "get", "/api/notifications")["lines"]]
+
+    assert heard("koval") == ["Вам призначено документ"]
+    assert heard("melnyk") == heard("shevchenko") == ["Новий документ, виконує Коваль А."]
+    url = f"/api/documents/{doc['id']}"
+    office.ok("koval", "put", f"{url}/fields", summary="Лист")
+    office.ok("koval", "post", f"{url}/complete")
+    assert office.ok("melnyk", "post", f"{url}/approve")["state_label"] == "Закрито"
+
+
 def test_3_what_registration_refuses(office: Office) -> None:
-    assert office.register("melnyk", "koval").status_code == 400
+    assert office.register("melnyk", "koval", "tkach").status_code == 400
     assert office.register("koval", "tkach").status_code == 400
     assert office.register().status_code == 400
     assert office.register("melnyk", who="melnyk").status_code == 403
