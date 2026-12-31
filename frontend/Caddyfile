@@ -93,7 +93,7 @@ http://:8080 {
 		file_server
 	}
 	# the icon for the desktop shortcut the install script makes (06.11)
-	handle /cert/dilovod.ico {
+	handle /cert/dilovod-app.ico {
 		root * /srv
 		rewrite * /favicon.ico
 		file_server

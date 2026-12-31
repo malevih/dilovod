@@ -11,7 +11,7 @@ import { useAction, useForm, useOffice } from "../../components/hooks";
 import { PeoplePicker } from "../../components/PeoplePicker";
 import { useUndo } from "../../components/Undo";
 import { Loading, Pager, SearchBox, Strip } from "../../components/ui";
-import { addDays, dmy, docNo, todayIso } from "../../lib";
+import { dmy, docNo, todayIso } from "../../lib";
 import { usePagedDocs } from "./usePagedDocs";
 
 const TABS: [DocTab, string][] = [
@@ -142,11 +142,12 @@ function Register({ people, items, onRegistered }: Lists & { onRegistered: (d: D
   };
   const urgent = (on: boolean) => {
     form.set("urgent", on);
-    if (on) form.set("deadline", addDays(todayIso(), 1)); // tomorrow, counted from today (rule 9)
+    if (on && !v.deadline) form.set("deadline", from); // today at the earliest; one already picked stays
   };
-  // several начальники or one співробітник (rule 2): the first one picked decides
+  // several начальники or one співробітник (rule 2): the first one picked decides; after a
+  // співробітник the next pick replaces him (first-trial.md, rule 2)
   const kind = v.to[0]?.role;
-  const offered = people.filter((p) => p.role !== "superchief" && (!kind || p.role === "chief"));
+  const offered = people.filter((p) => p.role !== "superchief" && (kind !== "chief" || p.role === "chief"));
   return (
     <form className="card register" onSubmit={submit} aria-label="Новий вхідний" noValidate>
       <h1 id="page-title" tabIndex={-1}>
@@ -171,7 +172,7 @@ function Register({ people, items, onRegistered }: Lists & { onRegistered: (d: D
         Терміново
         <i aria-hidden="true" />
       </button>
-      <DateField label="Строк" required value={v.deadline} onChange={(x) => form.set("deadline", x)} min={from} missing={lost(!v.deadline || v.deadline < from, v.deadline ? `Не раніше ${dmy(from)}` : "Вкажіть строк")} days={[1, 3, 10, 30]} shortcuts={false} />
+      <DateField label="Строк" required value={v.deadline} onChange={(x) => form.set("deadline", x)} min={from} missing={lost(!v.deadline || v.deadline < from, v.deadline ? `Не раніше ${dmy(from)}` : "Вкажіть строк")} days={[0, 1, 3, 10, 30]} shortcuts={false} />
       <Problem text={error} />
       <button className="btn1 big" disabled={busy} aria-busy={busy}>
         <span>Зареєструвати</span>

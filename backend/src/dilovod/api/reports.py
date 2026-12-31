@@ -52,6 +52,19 @@ def urgent(document_id: Id, body: UrgentIn, actor: CurrentActor, request: Reques
     return DocumentOut.of(document, book_.filings_of([document_id]).get(document_id))
 
 
+class DeadlineIn(BaseModel):
+    deadline: date
+
+
+@router.put("/api/documents/{document_id}/deadline")
+def deadline(
+    document_id: Id, body: DeadlineIn, actor: CurrentActor, request: Request
+) -> DocumentOut:
+    document = _flow(request).move_deadline(document_id, actor, body.deadline)
+    book_: CaseBook = request.app.state.cases
+    return DocumentOut.of(document, book_.filings_of([document_id]).get(document_id))
+
+
 @router.get("/api/calendar")
 def calendar(actor: CurrentActor, request: Request, start: date, end: date) -> list[DocumentOut]:
     """Open incoming ones due in [start, end] (rules 4–6)."""

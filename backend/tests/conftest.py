@@ -82,6 +82,7 @@ def engine() -> Iterator[Engine]:
     with engine.begin() as connection:
         command.downgrade(_alembic(connection), "base")  # start from an empty schema
         command.upgrade(_alembic(connection), "head")
+        connection.execute(text("DELETE FROM dictionary_items"))  # each test fills its own
     yield engine
     engine.dispose()
 

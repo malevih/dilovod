@@ -35,7 +35,7 @@ try {
     Check 'daily copies do not count as manual ones' (@(Get-Backups 'copy').Count -eq 1)
     $points = @(Get-RestorePoints (Get-Backups 'copy') (Get-Backups 'update') (Get-Backups 'daily'))
     Check 'restore offers all four, newest first' (($points.Count -eq 4) -and ($points[0].Stamp -eq '2026-11-09_19-00-00'))
-    Check 'a daily copy restores database and documents' (($points[0].Kind -eq 'copy') -and ($points[0].Label -match 'щоденна копія \(база і документи\)'))
+    Check 'a daily copy restores database and certificate' (($points[0].Kind -eq 'copy') -and ($points[0].Label -match 'щоденна копія \(база і сертифікат\)'))
     Check 'a manual copy is still called manual' (@($points | Where-Object { $_.Label -match 'ручна' }).Count -eq 1)
     Check 'without daily copies (old callers) nothing breaks' (@(Get-RestorePoints (Get-Backups 'copy') (Get-Backups 'update')).Count -eq 2)
 } finally {

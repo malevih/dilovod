@@ -199,6 +199,30 @@ def mark_urgent(document: Document, actor: Actor, urgent: bool) -> Document:
     return replace(document, urgent=urgent)
 
 
+def move_deadline(document: Document, actor: Actor, deadline: date, today: date) -> Document:
+    """The суперначальник moves the general deadline, a начальник only his відділ's."""
+    if document.kind is DocKind.PREPARED:
+        raise InputError("Підготовлений не має строку.")
+    general = actor.role in _OVERSEERS
+    if general:
+        _require_state(document, State.UNASSIGNED, State.WORK, State.REVIEW)
+    else:
+        _require_state(document, State.WORK, State.REVIEW)
+        _leads(document, actor)
+    not_past(deadline, today, None if general else document.super_deadline)
+    if deadline < document.doc_date:
+        raise InputError("Строк не може бути раніше за дату документа.")
+    if general:
+        dept = document.dept_deadline
+        kept = dept if dept and dept < deadline else None  # a later one makes no sense any more
+        return replace(document, super_deadline=deadline, dept_deadline=kept)
+    if deadline > document.super_deadline:
+        limit = f"{document.super_deadline:%d.%m.%Y}"
+        raise InputError(f"Строк відділу не може бути пізніше за {limit}.")
+    same = deadline == document.super_deadline
+    return replace(document, dept_deadline=None if same else deadline)
+
+
 def prepared_number(value: str) -> str:
     """«412» or «13/412» → «13/412»: the prefix is the system's, the rest is from the РСВ."""
     value = _text(value, "№", MAX_NUMBER - len(PREPARED_PREFIX))

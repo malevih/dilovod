@@ -19,7 +19,7 @@ export const lastPressed = () => (pressed && performance.now() - pressed.at < 15
 
 const over = (from: DOMRect, to: DOMRect) => `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})`;
 export function grow(el: Element, from: DOMRect | undefined) {
-  animate(el, from ? [{ transform: over(from, el.getBoundingClientRect()), opacity: 0.3 }, {}] : [{ transform: "scale(0.97)", opacity: 0 }, {}], 320);
+  animate(el, from ? [{ transform: over(from, el.getBoundingClientRect()), opacity: 0.3 }, {}] : [{ transform: "scale(0.97)", opacity: 0 }, {}], 480);
 }
 /** The window is gone at once; a copy of it goes back into the row. */
 export function shrink(el: Element, to: DOMRect | undefined) {
@@ -31,7 +31,7 @@ export function shrink(el: Element, to: DOMRect | undefined) {
   layer.className = "over leaving";
   layer.append(copy);
   document.body.append(layer);
-  const run = animate(copy, [{ opacity: 1 }, to ? { transform: over(to, at), opacity: 0 } : { transform: "scale(0.97)", opacity: 0 }], 200);
+  const run = animate(copy, [{ opacity: 1 }, to ? { transform: over(to, at), opacity: 0 } : { transform: "scale(0.97)", opacity: 0 }], 280);
   if (run) run.onfinish = run.oncancel = () => layer.remove();
   else layer.remove();
 }

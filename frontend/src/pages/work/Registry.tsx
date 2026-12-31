@@ -6,6 +6,7 @@ import { api, documentsFile, type Doc, type DocFilter, type DocPage, type DocTab
 import { ListTable, NothingFound, useList, type Column } from "../../components/DataTable";
 import { Over } from "../../components/Over";
 import { DocCard, OVERSEER, Problem } from "../../components/DocCard";
+import { PeopleFilter } from "../../components/PeopleFilter";
 import { flyFrom, placesOf } from "../../components/motion";
 import { docColumns, Due, rowClass, useOpenDoc } from "../../components/doc";
 import { useFresh, useNewest, useOffice } from "../../components/hooks";
@@ -33,6 +34,16 @@ const ViewIcon = ({ v }: { v: View }) => (
     <path d={ICONS[v]} />
   </svg>
 );
+/** The справа, and where in it the paper is (first-trial.md, rule 4). */
+const InCase = ({ d }: { d: Doc }) =>
+  d.filing ? (
+    <span className="cut num">
+      {d.filing.case_number}
+      <span className="muted">{d.filing.volume ? ` · том ${d.filing.volume}${d.filing.sheets ? ` · арк. ${d.filing.sheets}` : ""}` : " · без тому"}</span>
+    </span>
+  ) : (
+    <span className="muted">—</span>
+  );
 type Time = "" | "month" | "last" | "year";
 function timeOf(t: string | null): { start?: string; end?: string } {
   if (t === "month" || t === "year") {
@@ -66,7 +77,7 @@ export default function Registry({ user }: { user: User }) {
   const kind = params.get("kind") === "prepared" ? "prepared" : params.get("kind") === "all" ? undefined : "incoming";
   const tab: DocTab = kind === "prepared" ? "all" : (STATES.find(([id]) => id === params.get("tab"))?.[0] ?? "all");
   const time = (params.get("time") ?? "") as Time;
-  const who = Number(params.get("who")) || undefined;
+  const who = (params.get("who") ?? "").split(",").map(Number).filter(Boolean);
   const [q, setQ] = useState("");
   const [adding, setAdding] = useState(false);
   const period = timeOf(time);
@@ -99,7 +110,7 @@ export default function Registry({ user }: { user: User }) {
     { ...server(docColumns.who), label: kind === "prepared" ? "Автор" : "Виконавець" },
     ...(small || kind === "prepared" ? [] : [{ key: "now", label: "Зараз у", width: 170, render: (d: Doc) => <span className="cut">{holder(d)}</span> }]),
     ...(kind === "prepared" ? [] : [server(docColumns.due)]),
-    ...(small ? [] : [{ key: "case", label: "Справа", width: 110, sort: true as const, render: (d: Doc) => d.filing?.case_number ?? <span className="muted">—</span> }]),
+    ...(small ? [] : [{ key: "case", label: "Справа", width: 236, sort: true as const, render: (d: Doc) => <InCase d={d} /> }]),
     server(docColumns.state),
   ];
   const beside = card.doc && (
@@ -149,16 +160,7 @@ export default function Registry({ user }: { user: User }) {
           </select>
           {view !== "people" && (
             <>
-              <select aria-label="Виконавець" value={who ?? ""} onChange={(e) => put({ who: e.target.value })}>
-                <option value="">Усі люди</option>
-                {people
-                  .filter((p) => p.role !== "superchief")
-                  .map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-              </select>
+              <PeopleFilter people={people} value={who} onChange={(ids) => put({ who: ids.join(",") })} />
               <a className="btn2" href={documentsFile({ ...list.wanted, tab: view === "list" ? tab : "all" })} download title="Вивантажити те, що відфільтровано">
                 Excel
               </a>

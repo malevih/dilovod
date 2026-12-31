@@ -1,4 +1,4 @@
-/* «Адміністрування» → «Довідники» (ADR-0008): the lists people pick from. A value is never deleted,
+/* «Адміністрування» → «Грифи і списки» (ADR-0008): all the lists people pick from. A value is never deleted,
    only switched off: old documents keep showing it, new ones cannot pick it. The shared table
    (stages4-7.md, rule 17). */
 import { useCallback, useEffect, useState, type FormEvent } from "react";
@@ -13,10 +13,8 @@ const CHANGES = new Set(["dictionary_added", "dictionary_changed"]);
 
 export default function DictionariesPage() {
   const [kinds, setKinds] = useState<{ kind: DictionaryKind; label: string }[]>([]);
-  const [kind, setKind] = useState<DictionaryKind>("classification");
   const [items, setItems] = useState<DictionaryItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [name, setName] = useState("");
   const [editing, setEditing] = useState<{ id: number; name: string } | null>(null);
 
   const say = (e: unknown) => setError(e instanceof ApiError ? e.message : String(e));
@@ -27,20 +25,20 @@ export default function DictionariesPage() {
     }, say);
   }, []);
   useEffect(() => {
-    document.title = "Довідники — Діловод";
+    document.title = "Грифи і списки — Діловод";
     api.dictionaryKinds().then(setKinds, say);
     load();
   }, [load]);
   useLive((e) => CHANGES.has(e.action), load);
 
-  const add = async (e: FormEvent) => {
-    e.preventDefault();
+  const add = async (kind: DictionaryKind, name: string) => {
     try {
       await api.addDictionaryItem(kind, name);
-      setName("");
       load(); // the server's order: numbers as numbers (ADR-0004)
+      return true;
     } catch (err) {
       say(err);
+      return false; // what was typed stays
     }
   };
   const change = async (id: number, c: { name?: string; active?: boolean }) => {
@@ -53,9 +51,6 @@ export default function DictionariesPage() {
     }
   };
 
-  const shown = (items ?? []).filter((i) => i.kind === kind);
-  const label = kinds.find((k) => k.kind === kind)?.label ?? "";
-
   return (
     <>
       <AdminHeader />
@@ -63,33 +58,20 @@ export default function DictionariesPage() {
         {error && <p className="error" role="alert">{error}</p>}
         {!items && !error && <Loading />}
         {items && (
-          <>
-            <form onSubmit={add} className="card add-row">
-              <TextField aria-label={`Нове значення: ${label}`} placeholder={`Нове значення: ${label.toLowerCase()}`} value={name} maxLength={200} onChange={setName} clearLabel="Очистити" />
-              <button className="btn1" disabled={!name.trim()}>
-                Додати ↵
-              </button>
-            </form>
+          <div className="lists">
+            {kinds.map(({ kind, label }) => (
+            <section key={kind} aria-label={label}>
+            <NewItem label={label} onAdd={(name) => add(kind, name)} />
             <DataTable
-              key={kind}
               title={label}
-              right={
-                <select aria-label="Довідник" value={kind} onChange={(e) => setKind(e.target.value as DictionaryKind)}>
-                  {kinds.map((k) => (
-                    <option key={k.kind} value={k.kind}>
-                      {k.label} {items.filter((i) => i.kind === k.kind && i.active).length}
-                    </option>
-                  ))}
-                </select>
-              }
-              rows={shown}
+              rows={items.filter((i) => i.kind === kind)}
               rowKey={(i) => i.id}
               match={(i) => i.name}
               placeholder="Назва"
-              searchLabel="Пошук у довіднику"
+              searchLabel={`Пошук: ${label.toLowerCase()}`}
               initialSort={{ key: "name", dir: 1 }}
               rowClass={(i) => (i.active ? undefined : "done")}
-              empty="Довідник порожній. Додайте перше значення вище."
+              empty="Порожньо. Додайте перше значення вище."
               columns={[
                 {
                   key: "name",
@@ -109,13 +91,16 @@ export default function DictionariesPage() {
                         <button className="btn1 small">Зберегти ↵</button>
                       </form>
                     ) : (
-                      <span className="cut">{i.name}</span>
+                      <span className="cut">
+                        {i.name}
+                        {!i.active && " (вимкнено)"}
+                      </span>
                     ),
                 },
-                { key: "state", label: "Стан", render: (i) => (i.active ? "увімкнено" : "вимкнено"), sort: (i) => Number(!i.active) },
                 {
                   key: "do",
                   label: "",
+                  width: 214,
                   align: "right",
                   render: (i) => (
                     <span className="row-actions">
@@ -130,9 +115,27 @@ export default function DictionariesPage() {
                 },
               ]}
             />
-          </>
+            </section>
+            ))}
+          </div>
         )}
       </div>
     </>
+  );
+}
+
+function NewItem({ label, onAdd }: { label: string; onAdd: (name: string) => Promise<boolean> }) {
+  const [name, setName] = useState("");
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (await onAdd(name)) setName("");
+  };
+  return (
+    <form onSubmit={submit} className="card add-row">
+      <TextField aria-label={`Нове значення: ${label}`} placeholder={`Додати: ${label.toLowerCase()}`} value={name} maxLength={200} onChange={setName} clearLabel="Очистити" />
+      <button className="btn1" disabled={!name.trim()}>
+        Додати ↵
+      </button>
+    </form>
   );
 }

@@ -321,16 +321,18 @@ export function SortHeader({
   active,
   dir,
   onClick,
+  parts,
 }: {
   label: string;
+  /** names of the further boxes in the column's cells */
+  parts?: string[];
   active: boolean;
   dir: SortDir;
   onClick: () => void;
 }) {
   const up = active ? (dir > 0 ? "var(--ink)" : "transparent") : "var(--line-strong)";
   const down = active ? (dir < 0 ? "var(--ink)" : "transparent") : "var(--line-strong)";
-  return (
-    <th aria-sort={active ? (dir > 0 ? "ascending" : "descending") : "none"}>
+  const button = (
       <button type="button" className="sort" onClick={onClick}>
         {label}
         <svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true">
@@ -338,6 +340,19 @@ export function SortHeader({
           <path d="M2 7.5L5 10.5L8 7.5" fill="none" stroke={down} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
+  );
+  return (
+    <th aria-sort={active ? (dir > 0 ? "ascending" : "descending") : "none"}>
+      {parts ? (
+        <span className="filing-head">
+          {button}
+          {parts.map((p) => (
+            <span key={p}>{p}</span>
+          ))}
+        </span>
+      ) : (
+        button
+      )}
     </th>
   );
 }

@@ -155,13 +155,16 @@ export function DocCard({
         {editable && <WorkPart {...part} flush={flush} onSaved={changed} />}
         <Problem text={error} />
         <Facts {...part} editable={editable} />
-        {(doc.state === "work" || doc.state === "review") && leads && <PeoplePart {...part} />}
-        {doc.state === "closed" && leads && <ReopenPart {...part} onDirty={onDirty} />}
+        <div className="do-more">
+          {(doc.state === "work" || doc.state === "review") && leads && <PeoplePart {...part} />}
+          {!prepared && (OVERSEER(user) ? doc.state !== "closed" : leads && (doc.state === "work" || doc.state === "review")) && <DeadlinePart {...part} />}
         {OVERSEER(user) && !prepared && doc.state !== "closed" && (
-          <button type="button" className="btn2" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={() => act(() => api.markUrgent(doc.id, !doc.urgent))}>
+          <button type="button" className="btn2" disabled={busy} onClick={() => act(() => api.markUrgent(doc.id, !doc.urgent))}>
             {doc.urgent ? "Зняти «Терміново»" : "Позначити «Терміново»"}
           </button>
         )}
+        </div>
+        {doc.state === "closed" && leads && <ReopenPart {...part} onDirty={onDirty} />}
         <History id={doc.id} stamp={stamp} />
       </div>
     </aside>
@@ -314,7 +317,7 @@ function PeoplePart({ doc, user, people, busy, act }: Part) {
   useEffect(() => setExecutor([]), [doc.executor?.id]);
   if (!open)
     return (
-      <button type="button" className="btn2" style={{ alignSelf: "flex-start" }} onClick={() => setOpen(true)}>
+      <button type="button" className="btn2" onClick={() => setOpen(true)}>
         Змінити виконавця
       </button>
     );
@@ -499,7 +502,7 @@ function LinkPart({ doc, people, value, busy, act, onPick }: { doc: Doc; people:
   const executor = doc.executor?.id;
   useEffect(() => {
     // shortcut: his last 100 підготовлених to choose from; a search when somebody has more
-    api.documents({ kind: "prepared", who: executor, sort: "date", desc: true }, 0, 100).then(
+    api.documents({ kind: "prepared", who: executor ? [executor] : undefined, sort: "date", desc: true }, 0, 100).then(
       (p) => setMine(p.rows),
       () => setMine([]),
     );
@@ -543,14 +546,27 @@ function CasePart({ doc, busy, act }: { doc: Doc; busy: boolean; act: Act }) {
   const [fresh, setFresh] = useState(false);
   const [number, setNumber] = useState("");
   const [title, setTitle] = useState("");
+  const [editing, setEditing] = useState(false);
   const now = doc.filing?.case_id;
   useEffect(() => {
+    setEditing(false);
     api.caseChoices().then(setChoices, () => setChoices([]));
     setFresh(false);
     setNumber("");
     setTitle("");
   }, [doc.id, now]);
   const file = (body: Parameters<typeof api.fileDocument>[1]) => act(() => api.fileDocument(doc.id, body), { text: "Долучено до справи", action: "document_filed" });
+  if (doc.filing && !editing)
+    return (
+      <p className="filed">
+        <b>
+          {doc.filing.case_number} {doc.filing.case_title}
+        </b>
+        <button type="button" className="btn2 small" disabled={busy} onClick={() => setEditing(true)}>
+          Змінити
+        </button>
+      </p>
+    );
   return (
     <>
       <Field label="Долучити до справи" htmlFor={uid + "c-pick"}>
@@ -580,6 +596,39 @@ function CasePart({ doc, busy, act }: { doc: Doc; busy: boolean; act: Act }) {
         </form>
       )}
     </>
+  );
+}
+
+/** The суперначальник moves the general deadline, a начальник only his відділ's (first-trial.md, rule 1). */
+function DeadlinePart({ doc, user, busy, act }: Part) {
+  const [open, setOpen] = useState(false);
+  const general = OVERSEER(user);
+  const now = general ? doc.super_deadline : dueOf(doc);
+  const [value, setValue] = useState(now);
+  useEffect(() => {
+    setValue(now);
+    setOpen(false);
+  }, [now]);
+  if (!open)
+    return (
+      <button type="button" className="btn2" onClick={() => setOpen(true)}>
+        Змінити строк
+      </button>
+    );
+  const from = [todayIso(), doc.doc_date].sort()[1]; // the server's rule: not past, not before the document
+  const max = general ? undefined : doc.super_deadline;
+  return (
+    <section className="do" ref={(el) => el?.scrollIntoView?.({ block: "nearest" })}>
+      <DateField label={general ? "Новий строк" : "Новий строк відділу"} value={value} onChange={setValue} min={max && from > max ? max : from} max={max} days={[0, 1, 3, 10, 30]} shortcuts={false} autoFocus />
+      <div className="do-row">
+        <button type="button" className="btn2" onClick={() => (setValue(now), setOpen(false))}>
+          Скасувати
+        </button>
+        <button type="button" className="btn1" disabled={busy || !value || value === now} aria-busy={busy} onClick={() => act(() => api.moveDeadline(doc.id, value), { text: `${docNo(doc.number)}: строк ${dmy(value)}`, action: "document_deadline" })}>
+          Змінити строк
+        </button>
+      </div>
+    </section>
   );
 }
 

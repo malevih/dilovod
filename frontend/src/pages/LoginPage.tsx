@@ -1,11 +1,11 @@
 /* Sign-in page (stage1-shell.md, rule 7; login 14 on the design canvas, 30.12): a case on a dark
    desk; its cover swings round behind the sheet, leaving the sign-in. */
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { api, ApiError, type User } from "../api";
 import { ClearButton, Icon, Logo, Spinner } from "../components/ui";
 import { VersionPill } from "../components/Version";
 
-// the living journal behind the case: made-up rows, never real documents before sign-in
+// the living journal behind the case, drawn twice so that it runs without a seam: made-up rows, never real documents before sign-in
 const WHO = ["Коваль Д.", "Ткач О.", "Мельник А.", "Шевченко А.", "Бондар І.", "Савчук Т.", "Гнатюк В."];
 const RES = ["До виконання", "Доповісти", "До відома", "Опрацювати", "Підготувати відповідь"];
 const FROM = ["Міністерство оборони", "Генеральний штаб", "Командування СП", "Головне управління", "в/ч А0000", "Кабінет Міністрів"];
@@ -21,20 +21,6 @@ export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }
   // the cover is out of the way at once when someone starts typing: no waiting for the motion
   const [open, setOpen] = useState(false);
 
-  const [away, setAway] = useState(false);
-  useEffect(() => {
-    const look = () => setAway(document.hidden || !document.hasFocus());
-    look();
-    document.addEventListener("visibilitychange", look);
-    window.addEventListener("focus", look);
-    window.addEventListener("blur", look);
-    return () => {
-      document.removeEventListener("visibilitychange", look);
-      window.removeEventListener("focus", look);
-      window.removeEventListener("blur", look);
-    };
-  }, []);
-
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setBusy(true);
@@ -48,10 +34,10 @@ export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }
   };
 
   return (
-    <div className={open || away ? "login3 still" : "login3"}>
+    <div className="login3">
       <div className="login3-desk" aria-hidden="true">
         <div className="login3-journal">
-          {JOURNAL.map((r, i) => (
+          {[...JOURNAL, ...JOURNAL].map((r, i) => (
             <div key={i} className="login3-row">
               {r.map((c, j) => (
                 <span key={j}>{c}</span>
@@ -60,7 +46,10 @@ export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }
           ))}
         </div>
         <div className="login3-fade" />
-        <div className="login3-word">Діловод · Діловод</div>
+        <div className="login3-word">
+          <span>Діловод · Діловод · </span>
+          <span>Діловод · Діловод · </span>
+        </div>
       </div>
       <div className="login3-brand">
         <svg width="26" height="30" viewBox="0 0 26 30" aria-hidden="true">
@@ -85,7 +74,7 @@ export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }
               <div className="muted">облік документів</div>
               <h1>Вхід</h1>
             </div>
-            <i className="stamp-sq" aria-hidden="true" />
+            <Logo size={40} />
           </div>
           <label className="field">
             Логін
@@ -141,7 +130,7 @@ export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }
                   «Вхід»
                 </b>
               </div>
-              <i className="stamp-sq" style={{ width: 40, height: 40 }} />
+              <Logo size={48} />
             </div>
             <div className="book-line" style={{ marginTop: 24 }}>
               <span>Розпочато</span>
@@ -153,10 +142,7 @@ export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }
               <span>Зберігати</span>
               <b>постійно</b>
             </div>
-            <div style={{ marginTop: "auto", display: "flex", alignItems: "center", gap: 12 }}>
-              <Logo size={36} />
-              <b style={{ fontSize: 22 }}>Діловод</b>
-            </div>
+            <b style={{ marginTop: "auto", fontSize: 22 }}>Діловод</b>
           </div>
         </div>
       </div>

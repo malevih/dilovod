@@ -55,13 +55,13 @@ def _filter(
         "all", "open", "today", "unassigned", "late", "work", "review", "closed", "prepared"
     ] = "all",
     q: Annotated[str, Query(max_length=200)] = "",
-    who: Annotated[int | None, Query(ge=1, le=2**31 - 1)] = None,
+    who: Annotated[list[Id] | None, Query(max_length=100)] = None,
     start: date | None = None,
     end: date | None = None,
     sort: Literal["state", "number", "date", "summary", "who", "due", "case"] = "state",
     desc: bool = False,
 ) -> Filter:
-    return Filter(kind, tab, q, who, start, end, sort, desc)
+    return Filter(kind, tab, q, tuple(who or ()), start, end, sort, desc)
 
 
 Wanted = Annotated[Filter, Depends(_filter)]

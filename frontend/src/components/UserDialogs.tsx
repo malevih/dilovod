@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError, type Profile, type Role, type User, type UserRow } from "../api";
 import { RANKS } from "../lib";
+import { Field } from "./form";
 import { Icon, Loading, Modal } from "./ui";
 
 const MIN = 8; // the backend's MIN_PASSWORD
@@ -111,25 +112,23 @@ function Footer({ label, busyLabel, busy, ready, onCancel, onOk }: { label: stri
 }
 
 /** Roles the web may give; the admin is made only at install time, in the panel. */
-const ROLES: [Role, string, string][] = [
-  ["user", "Співробітник", "Виконує розписані на нього документи, створює підготовлені."],
-  ["chief", "Начальник", "Призначає виконавця і строк відділу, перевіряє виконане."],
-  ["superchief", "Суперначальник", "Реєструє вхідні, розписує на начальників, бачить усе."],
+const ROLES: [Role, string][] = [
+  ["user", "Співробітник"],
+  ["chief", "Начальник"],
+  ["superchief", "Суперначальник"],
 ];
 
 function RolePicker({ role, onChange }: { role: Role; onChange: (r: Role) => void }) {
   return (
-    <div className="field">
-      <span>Роль</span>
-      <div className="seg2" role="radiogroup" aria-label="Роль">
+    <Field label="Роль" htmlFor="u-role">
+      <select id="u-role" className="input sel" value={role} onChange={(e) => onChange(e.target.value as Role)}>
         {ROLES.map(([id, name]) => (
-          <button key={id} type="button" role="radio" aria-checked={role === id} className={role === id ? "on" : ""} onClick={() => onChange(id)}>
+          <option key={id} value={id}>
             {name}
-          </button>
+          </option>
         ))}
-      </div>
-      <span className="help">{ROLES.find(([id]) => id === role)?.[2]}</span>
-    </div>
+      </select>
+    </Field>
   );
 }
 
@@ -158,7 +157,7 @@ export function RankField({ value, onChange, required = true }: { value: string;
       <span>
         Звання {required && <span className="req">*</span>}
       </span>
-      <select className="sel full rank" value={value} onChange={(e) => onChange(e.target.value)} required={required}>
+      <select className="input sel rank" value={value} onChange={(e) => onChange(e.target.value)} required={required}>
         {(!value || !required) && <option value="">{required ? "Оберіть звання" : "Без звання"}</option>}
         {RANKS.map((r) => (
           <option key={r} value={r}>{r}</option>

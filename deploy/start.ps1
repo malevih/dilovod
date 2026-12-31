@@ -60,13 +60,13 @@ $Font = New-Object System.Drawing.Font('Segoe UI', 10)
 $FontBold = New-Object System.Drawing.Font('Segoe UI', 10, [System.Drawing.FontStyle]::Bold)
 $FontTitle = New-Object System.Drawing.Font('Segoe UI', 15, [System.Drawing.FontStyle]::Bold)
 $FontMono = New-Object System.Drawing.Font('Consolas', 10)
-$Ink = [System.Drawing.Color]::FromArgb(23, 32, 51)
-$Muted = [System.Drawing.Color]::FromArgb(91, 101, 119)
-$Blue = [System.Drawing.Color]::FromArgb(47, 91, 234)
+$Ink = [System.Drawing.Color]::FromArgb(17, 18, 20)
+$Muted = [System.Drawing.Color]::FromArgb(94, 96, 102)
+$Blue = [System.Drawing.Color]::FromArgb(36, 64, 230)
 $Green = [System.Drawing.Color]::FromArgb(17, 107, 69)
 $Red = [System.Drawing.Color]::FromArgb(180, 35, 24)
-$Navy = [System.Drawing.Color]::FromArgb(20, 33, 61)
-$Back = [System.Drawing.Color]::FromArgb(244, 246, 250)
+$Navy = [System.Drawing.Color]::FromArgb(17, 18, 20)
+$Back = [System.Drawing.Color]::FromArgb(244, 244, 242)
 
 function New-Label([string]$Text, [int]$X, [int]$Y, [int]$W = 560, [int]$H = 22, $FontArg = $Font, $Color = $Ink) {
     $l = New-Object System.Windows.Forms.Label
@@ -135,10 +135,10 @@ function New-Button([string]$Text, [int]$X, [int]$Y, [int]$W = 200, [switch]$Pri
         $b.Add_EnabledChanged({
             param($sender)
             if ($sender.Enabled) { $sender.BackColor = $Blue; $sender.ForeColor = [System.Drawing.Color]::White }
-            else { $sender.BackColor = [System.Drawing.Color]::FromArgb(228, 232, 239); $sender.ForeColor = $Muted }
+            else { $sender.BackColor = [System.Drawing.Color]::FromArgb(226, 226, 223); $sender.ForeColor = $Muted }
         })
     } else {
-        $b.BackColor = [System.Drawing.Color]::White; $b.FlatAppearance.BorderColor = [System.Drawing.Color]::FromArgb(208, 213, 221)
+        $b.BackColor = [System.Drawing.Color]::White; $b.FlatAppearance.BorderColor = [System.Drawing.Color]::FromArgb(200, 200, 196)
     }
     return $b
 }
@@ -151,7 +151,7 @@ function New-TextBox([int]$X, [int]$Y, [int]$W = 300, [switch]$Password) {
     return $t
 }
 
-$IconFile = Join-Path $Root 'dilovod.ico'
+$IconFile = Join-Path $Root 'dilovod-app.ico'  # a new name in 0.8.2: Windows keeps the old picture by the path
 
 function Set-AppIcon($Window) {
     if (Test-Path $IconFile) { $Window.Icon = New-Object System.Drawing.Icon($IconFile) }
@@ -171,7 +171,7 @@ function New-CopyField([string]$Text, [int]$X, [int]$Y, [int]$W, $Parent) {
 
 function Show-Message([string]$Text, [string]$Kind = 'Information') {
     if ($Kind -ne 'Information') { Show-Error $Text; return }
-    [void][System.Windows.Forms.MessageBox]::Show($Text, 'dilovod', 'OK', $Kind)
+    [void][System.Windows.Forms.MessageBox]::Show($Text, 'Діловод', 'OK', $Kind)
 }
 
 function Write-SetupLog([string]$Text) {
@@ -488,7 +488,7 @@ function Get-DataFiles([string]$Folder) {
 function Copy-DataFolder([string]$From, [string]$To) {
     <# Copies .env and logs\ and checks every file arrived unchanged.
        The old folder is never deleted. Returns $null or the error text. #>
-    if (Test-Path (Join-Path $To '.env')) { return "У папці $To уже є налаштування dilovod (.env). Виберіть порожню папку." }
+    if (Test-Path (Join-Path $To '.env')) { return "У папці $To уже є налаштування Діловода (.env). Виберіть порожню папку." }
     try {
         $before = Get-DataFiles $From
         foreach ($rel in $before.Keys) {
@@ -525,7 +525,7 @@ function Show-ChooseDataDir([string]$Heading, [string]$Text, [string]$Default, [
     $result = @{ Path = $null }
     $pick.Add_Click({
         $d = New-Object System.Windows.Forms.FolderBrowserDialog
-        $d.Description = 'Папка даних dilovod'; $d.ShowNewFolderButton = $true
+        $d.Description = 'Папка даних Діловода'; $d.ShowNewFolderButton = $true
         if ($d.ShowDialog() -eq 'OK') { $box.Text = $d.SelectedPath }
     })
     $cancel.Add_Click({ $f.Close() })
@@ -541,7 +541,7 @@ function Show-ChooseDataDir([string]$Heading, [string]$Text, [string]$Default, [
 function Move-DataTo([string]$From, [string]$To) {
     <# Copy, check, switch data.txt, restart dilovod on the new folder if it runs.
        Returns $null or the error text; the old folder stays as it was. #>
-    $pr = New-Progress 'Перенесення даних' @('Копіюємо .env і журнал', 'Перемикаємо dilovod на нову папку', 'Перезапускаємо dilovod')
+    $pr = New-Progress 'Перенесення даних' @('Копіюємо .env і журнал', 'Перемикаємо Діловод на нову папку', 'Перезапускаємо Діловод')
     Step-Progress $pr 0 "$From → $To"
     $err = Copy-DataFolder $From $To
     if ($err) { Close-Progress $pr $false; return $err }
@@ -640,7 +640,7 @@ function Start-Dilovod {
     $logs = Invoke-Compose -Arguments @('logs', '--no-color', '--tail', '25', 'api')
     $hint = ''
     if ($logs.Text -match 'password authentication failed') {
-        $hint = "Пароль бази в .env не збігається з паролем у самій базі. Натисніть «Запустити» ще раз: dilovod узгодить пароль сам. Якщо не допомогло — збережіть журнал для розробника.`n`n"
+        $hint = "Пароль бази в .env не збігається з паролем у самій базі. Натисніть «Запустити» ще раз: Діловод узгодить пароль сам. Якщо не допомогло — збережіть журнал для розробника.`n`n"
     }
     return $hint + $r.Text + "`n`nОстанні рядки журналу API:`n" + $logs.Text
 }
@@ -648,7 +648,7 @@ function Start-Dilovod {
 # --- Backups (1.2.5, ADR-0022; two folders since 1.4, ADR-0028) -------------------------------
 # <data>\backups\auto\before-<old>-to-<new>_<time>.dump  the database right before «Оновити до нової версії»
 # <data>\backups\auto\daily-<time>\                      1.4.1: the daily copy, Mon-Fri, the same content as a manual one
-# <data>\backups\manual\copy-<time>\                     «Зробити копію зараз»: db.dump, storage\, caddy-data\, .env
+# <data>\backups\manual\copy-<time>\                     «Зробити копію зараз»: db.dump, caddy-data\, .env
 # Made by dilovod and made by hand live apart, so anyone opening the folder sees which is which.
 # The time is part of every name, so the newest is found by name alone, whatever the file dates say.
 
@@ -745,7 +745,7 @@ function Get-RestorePoints($Copies, $Dumps, $Dailies = @()) {
         if (-not $at) { continue }
         $what = 'ручна копія'; if ($c.Name -like 'daily-*') { $what = 'щоденна копія' }
         $points += [pscustomobject]@{ Kind = 'copy'; Path = $c.FullName; Stamp = $stamp
-            Label = "$($at.ToString('dd.MM.yyyy, HH:mm')) — $what (база і документи)" }
+            Label = "$($at.ToString('dd.MM.yyyy, HH:mm')) — $what (база і сертифікат)" }
     }
     foreach ($d in @($Dumps | Where-Object { $_ })) {
         $stamp = Get-BackupStamp $d.Name; $at = ConvertFrom-BackupStamp $stamp
@@ -793,21 +793,6 @@ function Restore-DbDump([string]$Path) {
     return $null
 }
 
-function Restore-Storage([string]$Folder) {
-    <# The documents back from a manual copy: the mirror of Save-Copy's `cp api:/data/storage`.
-       A one-off api container (as root) mounts the copy read-only, empties the storage volume,
-       copies everything in and gives it back to the program's user (uid 10001, backend/Dockerfile).
-       api is stopped meanwhile (Restore-DbDump stops it). Returns $null or the error text. #>
-    if (-not (Test-Path -LiteralPath $Folder)) { return "У копії немає папки документів: $Folder" }
-    $from = ($Folder -replace '\\', '/') + ':/restore:ro'
-    # Docker may see the copy's folder as empty (a BitLocker disk opened after Docker started):
-    # then nothing is deleted - an empty copy must never wipe the documents.
-    $script = 'if [ -z "$(ls -A /restore)" ]; then echo "Docker sees the copy folder as empty: nothing changed" >&2; exit 3; fi; find /data/storage -mindepth 1 -delete && cp -a /restore/. /data/storage/ && chown -R 10001 /data/storage'
-    $r = Invoke-Compose -Arguments @('run', '--rm', '--no-deps', '--user', 'root', '-v', $from, '--entrypoint', 'sh', 'api', '-c', $script) -TimeoutSec 3600
-    if ($r.Code -ne 0) { return "Документи (storage):`n$($r.Text)" }
-    return $null
-}
-
 function Restore-Certificate([string]$Folder) {
     <# Caddy's root certificate back from a copy: on another machine every colleague's browser would
        otherwise warn until the new root is installed on each PC. Not fatal: the data is back already. #>
@@ -829,11 +814,6 @@ function Save-Copy($Status, [switch]$NoPrune, [string]$Kind = 'copy') {
     $err = $null
     $Status.Text = 'База даних…'
     $err = Save-DbDump (Join-Path $dir 'db.dump')
-    if (-not $err) {
-        $Status.Text = 'Завантажені документи…'
-        $r = Invoke-Compose -Arguments @('cp', 'api:/data/storage', (Join-Path $dir 'storage')) -TimeoutSec 3600
-        if ($r.Code -ne 0) { $err = "Документи (storage):`n$($r.Text)" }
-    }
     if (-not $err) {
         $Status.Text = 'Сертифікат…'
         $r = Invoke-Compose -Arguments @('cp', 'web:/data', (Join-Path $dir 'caddy-data')) -TimeoutSec 300
@@ -869,7 +849,7 @@ function Invoke-DailyCopy {
     else {
         $ps = Invoke-Compose -Arguments @('ps', '--status', 'running', '--format', '{{.Service}}')
         $running = @($ps.Text -split "`r?`n" | Where-Object { $_ -in @('db', 'api', 'web') })
-        if ($running.Count -ne 3) { $err = 'dilovod не запущено (працюють: ' + ($running -join ', ') + ').' }
+        if ($running.Count -ne 3) { $err = 'Діловод не запущено (працюють: ' + ($running -join ', ') + ').' }
     }
     if (-not $err) { $err = (Save-Copy ([pscustomobject]@{ Text = '' }) -Kind 'daily').Error }
     if ($err) {
@@ -981,7 +961,7 @@ function Sync-StatusTask {
         $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes $StatusEvery)
         $set = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
         $who = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
-        [void](Register-ScheduledTask -TaskName $StatusTaskName -Action $action -Trigger $trigger -Settings $set -Principal $who -Description 'dilovod: status.json for the web «Сервер» tab (copies, disk). Changed by the dilovod panel.' -Force)
+        [void](Register-ScheduledTask -TaskName $StatusTaskName -Action $action -Trigger $trigger -Settings $set -Principal $who -Description 'Діловод: status.json for the web «Сервер» tab (copies, disk). Changed by the Діловод panel.' -Force)
         Write-SetupLog "Стан для вкладки «Сервер» оновлюватиметься кожні $StatusEvery хв: $Root"
         return $null
     } catch {
@@ -1039,7 +1019,7 @@ function Sync-Relay {
                 Write-SetupLog "Перехідник адрес оновлено: $exe"
             }
         } elseif (-not (Test-Path -LiteralPath $exe)) {
-            return "У папці програми немає $RelayExeName, тому dilovod відкривається лише на цьому сервері. Розпакуйте архів версії ще раз і запустіть start.cmd."
+            return "У папці програми немає $RelayExeName, тому Діловод відкривається лише на цьому сервері. Розпакуйте архів версії ще раз і запустіть start.cmd."
         }
         $relayArgs = Get-RelayArgs (Read-Settings) (Join-Path $DataDir 'logs\relay.log')
         $task = Get-ScheduledTask -TaskName $RelayTaskName -ErrorAction SilentlyContinue
@@ -1062,7 +1042,7 @@ function Sync-Relay {
         return $null
     } catch {
         Write-SetupLog "Перехідник адрес не запущено: $_"
-        return "Перехідник адрес не запущено, тому dilovod відкривається лише на цьому сервері.`n`n$_"
+        return "Перехідник адрес не запущено, тому Діловод відкривається лише на цьому сервері.`n`n$_"
     }
 }
 
@@ -1079,7 +1059,7 @@ function Set-RelayFirewall {
     $exe = Get-RelayExe
     $s = Read-Settings
     if ($s['RELAY_FIREWALL'] -eq $exe -or -not (Test-Path -LiteralPath $exe)) { return }
-    Show-Message "dilovod попросить дозволу адміністратора, щоб брандмауер Windows пропускав колег до перехідника адрес ($RelayExeName). Це один раз."
+    Show-Message "Діловод попросить дозволу адміністратора, щоб брандмауер Windows пропускав колег до перехідника адрес ($RelayExeName). Це один раз."
     try {
         $encoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes((Get-FirewallScript $exe)))
         $p = Start-Process powershell.exe -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-EncodedCommand', $encoded -Verb RunAs -Wait -PassThru
@@ -1089,33 +1069,31 @@ function Set-RelayFirewall {
         Write-SetupLog "Брандмауер: правило для $exe"
     } catch {
         Write-SetupLog "Брандмауер: правило для перехідника не додано: $_"
-        Show-Message "Правило брандмауера не додано. Якщо колеги не відкривають dilovod, відкрийте панель ще раз і дозвольте зміни.`n`n$_" 'Warning'
+        Show-Message "Правило брандмауера не додано. Якщо колеги не відкривають Діловод, відкрийте панель ще раз і дозвольте зміни.`n`n$_" 'Warning'
     }
 }
 
 function Restore-FromBackup($Point, $Progress) {
     <# «Відновити з копії». First a copy of the current state (so this can be undone), then the
-       database, and for a manual copy the documents too; then dilovod starts again. The program
+       database, then the certificate of a full copy; then dilovod starts again. The program
        version stays as it is: a dump from an older version is brought up to date at start.
-       The certificate comes back with a full copy; .env is not touched. Returns $null or the error text. #>
+       .env is not touched. Returns $null or the error text. #>
     Write-SetupLog "Відновлення з копії: $($Point.Path)"
     Step-Progress $Progress 0 'Щоб це можна було скасувати.'
     $safety = Save-Copy $Progress.Detail -NoPrune
     if ($safety.Error) { return "Копію поточного стану не зроблено, нічого не змінено:`n`n$($safety.Error)" }
     Write-SetupLog "Копія стану перед відновленням: $($safety.Path)"
-    Step-Progress $Progress 1 'dilovod зупинено на час відновлення.'
+    Step-Progress $Progress 1 'Діловод зупинено на час відновлення.'
     $dump = $Point.Path
     if ($Point.Kind -eq 'copy') { $dump = Join-Path $Point.Path 'db.dump' }
     $err = Restore-DbDump $dump
     if (-not $err -and $Point.Kind -eq 'copy') {
-        Step-Progress $Progress 2 'Документи з копії замість поточних.'
-        $err = Restore-Storage (Join-Path $Point.Path 'storage')
-        if (-not $err) { Restore-Certificate (Join-Path $Point.Path 'caddy-data') }
+        Restore-Certificate (Join-Path $Point.Path 'caddy-data')
     }
-    Step-Progress $Progress 3 'До 2 хвилин.'
+    Step-Progress $Progress 2 'До 2 хвилин.'
     $startErr = Start-Dilovod  # also after a failure: dilovod must not stay stopped
     Remove-OldBackups 'copy' $KeepCopies
-    if ($err) { return "$err`n`ndilovod запущено знову. Копія стану перед відновленням: $($safety.Path)" }
+    if ($err) { return "$err`n`nДіловод запущено знову. Копія стану перед відновленням: $($safety.Path)" }
     if ($startErr) { return $startErr }
     Write-SetupLog "Відновлено з копії: $($Point.Path)"
     return $null
@@ -1174,17 +1152,17 @@ function Restart-DockerDesktop($Progress) {
 }
 
 function Invoke-DockerRestart([switch]$Ask) {
-    <# The «Перезапустити Docker» button: confirm, restart, start dilovod.
+    <# The «Перезапустити Docker» button: confirm, restart, start Діловод.
        Returns $true when dilovod runs afterwards. #>
-    $text = "Перезапустити Docker Desktop?`n`nПанель закриє Docker Desktop, виконає «wsl --shutdown» і запустить Docker знову, потім запустить dilovod. Займе 1–3 хвилини, сайт на цей час недоступний.`n`n«wsl --shutdown» зупиняє й інші системи WSL на цьому комп'ютері, якщо вони є. Дані dilovod (база, налаштування) не зачіпаються."
-    if ([System.Windows.Forms.MessageBox]::Show($text, 'dilovod', 'YesNo', 'Question') -ne 'Yes') { return $false }
-    $pr = New-Progress 'Перезапуск Docker' @('Закриваємо Docker Desktop', 'wsl --shutdown', 'Запускаємо Docker Desktop', 'Запускаємо dilovod')
+    $text = "Перезапустити Docker Desktop?`n`nПанель закриє Docker Desktop, виконає «wsl --shutdown» і запустить Docker знову, потім запустить Діловод. Займе 1–3 хвилини, сайт на цей час недоступний.`n`n«wsl --shutdown» зупиняє й інші системи WSL на цьому комп'ютері, якщо вони є. Дані Діловод (база, налаштування) не зачіпаються."
+    if ([System.Windows.Forms.MessageBox]::Show($text, 'Діловод', 'YesNo', 'Question') -ne 'Yes') { return $false }
+    $pr = New-Progress 'Перезапуск Docker' @('Закриваємо Docker Desktop', 'wsl --shutdown', 'Запускаємо Docker Desktop', 'Запускаємо Діловод')
     $err = Restart-DockerDesktop $pr
     if (-not $err) { Step-Progress $pr 3 'До 2 хвилин.'; $err = Start-Dilovod }
     Close-Progress $pr (-not $err)
-    if ($err) { Show-Error $err 'Після перезапуску Docker dilovod не запустився'; return $false }
+    if ($err) { Show-Error $err 'Після перезапуску Docker Діловод не запустився'; return $false }
     Write-SetupLog 'Docker перезапущено, dilovod працює'
-    Show-Message 'Docker перезапущено, dilovod працює.'
+    Show-Message 'Docker перезапущено, Діловод працює.'
     return $true
 }
 
@@ -1210,7 +1188,7 @@ function Format-DiskLine([string]$Label, $FreeGb, [int]$LowGb = 10) {
     if ($null -eq $FreeGb) { return @{ Text = "${Label}: не вдалося прочитати"; Low = $false } }
     $low = $FreeGb -lt $LowGb
     $text = "${Label}: вільно $FreeGb ГБ"
-    if ($low) { $text += " — замало, звільніть місце (dilovod потрібно щонайменше $LowGb ГБ)" }
+    if ($low) { $text += " — замало, звільніть місце (Діловоду потрібно щонайменше $LowGb ГБ)" }
     return @{ Text = $text; Low = $low }
 }
 
@@ -1244,19 +1222,26 @@ function Get-Fingerprint {
     return (($hash | ForEach-Object { $_.ToString('X2') }) -join ':')
 }
 
+$SiteShortcut = 'Діловод.url'
+$OldShortcuts = 'dilovod.url', 'dilovod — панель керування.lnk'  # before 0.8.2, with the icon of ProCheck
+
 function New-Shortcuts([string]$Folder, $Settings) {
-    <# dilovod.url (the site) and «dilovod — панель керування.lnk», both with the icon #>
+    <# The site and the panel, both with the icon #>
     $url = Get-PublicUrl $Settings
     $urlLines = @('[InternetShortcut]', "URL=$url")
     if (Test-Path $IconFile) { $urlLines += @("IconFile=$IconFile", 'IconIndex=0') }
-    [System.IO.File]::WriteAllLines((Join-Path $Folder 'dilovod.url'), $urlLines)
+    [System.IO.File]::WriteAllLines((Join-Path $Folder $SiteShortcut), $urlLines)
     $shell = New-Object -ComObject WScript.Shell
-    $lnk = $shell.CreateShortcut((Join-Path $Folder 'dilovod — панель керування.lnk'))
+    # saved under a Latin name first: on a Windows without the Cyrillic code page Save() refuses this one
+    $latin = Join-Path $Folder 'dilovod-panel.lnk'
+    $lnk = $shell.CreateShortcut($latin)
     $lnk.TargetPath = Join-Path $Root 'start.cmd'
     $lnk.WorkingDirectory = $Root
     $lnk.WindowStyle = 7  # minimized: the cmd window does not flash
     if (Test-Path $IconFile) { $lnk.IconLocation = "$IconFile,0" }
     $lnk.Save()
+    Move-Item -LiteralPath $latin -Destination (Join-Path $Folder 'Діловод — панель керування.lnk') -Force
+    foreach ($old in $OldShortcuts) { Remove-Item -LiteralPath (Join-Path $Folder $old) -Force -ErrorAction SilentlyContinue }
 }
 
 function New-DesktopShortcuts($Settings) {
@@ -1270,7 +1255,7 @@ function Show-Wizard {
     $version = Get-PackageVersion
     $settings = Read-Settings
     $form = New-Object System.Windows.Forms.Form
-    $form.Text = "dilovod $version — встановлення"
+    $form.Text = "Діловод $version — встановлення"
     $form.Size = New-Object System.Drawing.Size(900, 600)
     $form.StartPosition = 'CenterScreen'; $form.FormBorderStyle = 'FixedDialog'; $form.MaximizeBox = $false
     $form.BackColor = [System.Drawing.Color]::White; $form.Font = $Font
@@ -1279,13 +1264,13 @@ function Show-Wizard {
     $side = New-Object System.Windows.Forms.Panel
     $side.Dock = 'Left'; $side.Width = 230; $side.BackColor = $Navy
     $form.Controls.Add($side)
-    $side.Controls.Add((New-Label 'dilovod' 24 24 180 30 $FontTitle ([System.Drawing.Color]::White)))
-    $side.Controls.Add((New-Label 'майстер встановлення' 24 56 180 22 $Font ([System.Drawing.Color]::FromArgb(183, 196, 223))))
+    $side.Controls.Add((New-Label 'Діловод' 24 24 180 30 $FontTitle ([System.Drawing.Color]::White)))
+    $side.Controls.Add((New-Label 'майстер встановлення' 24 56 180 22 $Font ([System.Drawing.Color]::FromArgb(185, 186, 191))))
 
     $names = @('Перевірка Docker', 'Образи програми', 'Налаштування', 'Запуск', 'Перший адміністратор', 'Готово')
     $stepLabels = @()
     for ($i = 0; $i -lt $names.Count; $i++) {
-        $l = New-Label "$($i + 1)   $($names[$i])" 24 (110 + $i * 40) 190 26 $Font ([System.Drawing.Color]::FromArgb(140, 154, 181))
+        $l = New-Label "$($i + 1)   $($names[$i])" 24 (110 + $i * 40) 190 26 $Font ([System.Drawing.Color]::FromArgb(138, 140, 145))
         $side.Controls.Add($l); $stepLabels += $l
     }
 
@@ -1303,7 +1288,7 @@ function Show-Wizard {
     # --- step 1: Docker
     $p1 = New-Object System.Windows.Forms.Panel; $p1.Dock = 'Fill'
     $p1.Controls.Add((New-Label 'Перевірка Docker' 0 0 600 34 $FontTitle))
-    $p1.Controls.Add((New-Label 'dilovod працює всередині Docker Desktop. Переконаймося, що він встановлений і запущений.' 0 44 600 44 $Font $Muted))
+    $p1.Controls.Add((New-Label 'Діловод працює всередині Docker Desktop. Переконаймося, що він встановлений і запущений.' 0 44 600 44 $Font $Muted))
     $dockerStatus = New-Label '' 0 100 600 60 $FontBold
     $dockerAction = New-Button '' 0 170 260 -Primary
     $dockerAgain = New-Button 'Перевірити ще раз' 270 170 180
@@ -1386,7 +1371,7 @@ function Show-Wizard {
     $dataOpen = New-Button 'Відкрити' 490 67 110
     $dataHint = New-Label '' 0 102 600 40 $Font $Muted
     $p3.Controls.AddRange(@($dataBox, $dataPick, $dataOpen, $dataHint))
-    $p3.Controls.Add((New-Label 'За якою адресою колеги відкриватимуть dilovod' 0 150 600 22 $FontBold))
+    $p3.Controls.Add((New-Label 'За якою адресою колеги відкриватимуть Діловод' 0 150 600 22 $FontBold))
     $address = New-Object System.Windows.Forms.ComboBox
     $address.Location = New-Object System.Drawing.Point(0, 176); $address.Size = New-Object System.Drawing.Size(300, 28); $address.Font = $Font
     foreach ($a in Get-Addresses) { [void]$address.Items.Add($a) }
@@ -1419,7 +1404,7 @@ function Show-Wizard {
     }
     $dataPick.Add_Click({
         $d = New-Object System.Windows.Forms.FolderBrowserDialog
-        $d.Description = 'Папка даних dilovod'; $d.ShowNewFolderButton = $true
+        $d.Description = 'Папка даних Діловода'; $d.ShowNewFolderButton = $true
         if ($d.ShowDialog() -eq 'OK') { $dataBox.Text = $d.SelectedPath; & $checkSettings }
     })
     $checkSettings = {
@@ -1442,14 +1427,14 @@ function Show-Wizard {
         if ($kept) {
             $suffix = ''
             if ($https -ne 443) { $suffix = " (адреса з «:$https»)" }
-            $portText.Text = "dilovod уже працює на порту $https$suffix — адреса для колег не зміниться. Сторінка сертифіката — порт $certPort."; $portText.ForeColor = $Green
+            $portText.Text = "Діловод уже працює на порту $https$suffix — адреса для колег не зміниться. Сторінка сертифіката — порт $certPort."; $portText.ForeColor = $Green
         } elseif ($https -eq 443) {
             $portText.Text = "Порт 443 вільний: адреса без двокрапки. Сторінка сертифіката — порт $certPort."; $portText.ForeColor = $Green
         } else {
             $owner = Get-PortOwner 443
             $who = 'іншою програмою'
             if ($owner) { $who = "програмою «$owner»" }
-            $portText.Text = "Порт 443 зайнятий $who, тому dilovod буде на порту 8443 (адреса з «:8443»). Сторінка сертифіката — порт $certPort."; $portText.ForeColor = $Ink
+            $portText.Text = "Порт 443 зайнятий $who, тому Діловод буде на порту 8443 (адреса з «:8443»). Сторінка сертифіката — порт $certPort."; $portText.ForeColor = $Ink
         }
         Set-Ready $true
     }
@@ -1457,7 +1442,7 @@ function Show-Wizard {
     # --- step 4: start
     $p4 = New-Object System.Windows.Forms.Panel; $p4.Dock = 'Fill'
     $p4.Controls.Add((New-Label 'Запуск' 0 0 600 34 $FontTitle))
-    $p4.Controls.Add((New-Label 'Запускаємо три частини dilovod (база, програма, веб-сервер) і чекаємо, поки кожна відповість.' 0 44 600 44 $Font $Muted))
+    $p4.Controls.Add((New-Label 'Запускаємо три частини Діловода (база, програма, веб-сервер) і чекаємо, поки кожна відповість.' 0 44 600 44 $Font $Muted))
     $startButton = New-Button 'Запустити' 0 100 200 -Primary
     $startStatus = New-Object System.Windows.Forms.TextBox
     $startStatus.Multiline = $true; $startStatus.ReadOnly = $true; $startStatus.ScrollBars = 'Vertical'
@@ -1477,7 +1462,7 @@ function Show-Wizard {
             $startStatus.Text = "Не вдалося запустити.`r`n`r`n" + ($err -replace "`n", "`r`n"); $startButton.Enabled = $true
         } else {
             $ps = Invoke-Compose -Arguments @('ps', '--format', 'table {{.Service}}\t{{.Status}}')
-            $startStatus.Text = "✓ dilovod запущено.`r`n`r`n" + ($ps.Text -replace "`n", "`r`n"); Set-Ready $true
+            $startStatus.Text = "✓ Діловод запущено.`r`n`r`n" + ($ps.Text -replace "`n", "`r`n"); Set-Ready $true
         }
     })
 
@@ -1526,17 +1511,17 @@ function Show-Wizard {
 
     # --- step 6: done
     $p6 = New-Object System.Windows.Forms.Panel; $p6.Dock = 'Fill'
-    $p6.Controls.Add((New-Label '✓ dilovod працює' 0 0 600 34 $FontTitle $Green))
+    $p6.Controls.Add((New-Label '✓ Діловод працює' 0 0 600 34 $FontTitle $Green))
     $p6.Controls.Add((New-Label 'Відкрийте його у браузері на будь-якому комп''ютері мережі.' 0 44 600 24 $Font $Muted))
     $p6.Controls.Add((New-Label '1. Сертифікат — один раз на кожному комп''ютері, і на цьому теж' 0 84 600 22 $FontBold))
     $p6.Controls.Add((New-Label 'Без нього браузер покаже «небезпечне з''єднання». Цю адресу розішліть колегам:' 0 108 600 22 $Font $Muted))
     $doneCert = New-CopyField '' 0 136 440 $p6
     $openCert = New-Button 'Відкрити сторінку сертифіката' 0 172 280 -Primary
-    $p6.Controls.Add((New-Label '2. Адреса dilovod — після сертифіката перезапустіть браузер повністю' 0 226 600 22 $FontBold))
+    $p6.Controls.Add((New-Label '2. Адреса Діловода — після сертифіката перезапустіть браузер повністю' 0 226 600 22 $FontBold))
     $doneUrl = New-CopyField '' 0 254 440 $p6
-    $openSite = New-Button 'Відкрити dilovod' 0 290 200
+    $openSite = New-Button 'Відкрити Діловод' 0 290 200
     $shortcut = New-Object System.Windows.Forms.CheckBox
-    $shortcut.Text = 'Створити ярлики на робочому столі (dilovod і панель керування)'; $shortcut.Checked = $true
+    $shortcut.Text = 'Створити ярлики на робочому столі (Діловод і панель керування)'; $shortcut.Checked = $true
     $shortcut.Location = New-Object System.Drawing.Point(0, 350); $shortcut.Size = New-Object System.Drawing.Size(600, 26)
     $p6.Controls.AddRange(@($openCert, $openSite, $shortcut))
     $openCert.Add_Click({ Start-Process $doneCert.Text })
@@ -1550,7 +1535,7 @@ function Show-Wizard {
             if ($i -lt $state.Step -or $state.Step -eq $stepLabels.Count - 1) { $mark = '✓' }
             $stepLabels[$i].Text = "$mark   $($names[$i])"
             if ($i -eq $state.Step) { $stepLabels[$i].ForeColor = [System.Drawing.Color]::White; $stepLabels[$i].Font = $FontBold }
-            else { $stepLabels[$i].ForeColor = [System.Drawing.Color]::FromArgb(140, 154, 181); $stepLabels[$i].Font = $Font }
+            else { $stepLabels[$i].ForeColor = [System.Drawing.Color]::FromArgb(138, 140, 145); $stepLabels[$i].Font = $Font }
         }
         $back.Enabled = $state.Step -gt 0
         $next.Text = 'Далі'
@@ -1593,7 +1578,7 @@ function Show-Panel {
     $settings = Read-Settings
     $installed = $settings['DILOVOD_VERSION']
     $form = New-Object System.Windows.Forms.Form
-    $form.Text = 'dilovod — панель керування'
+    $form.Text = 'Діловод — панель керування'
     $form.Size = New-Object System.Drawing.Size(860, 650)
     $form.StartPosition = 'CenterScreen'; $form.FormBorderStyle = 'FixedDialog'; $form.MaximizeBox = $false
     $form.BackColor = $Back; $form.Font = $Font
@@ -1603,7 +1588,7 @@ function Show-Panel {
     $title = New-Label 'dilovod' 24 $y 300 34 $FontTitle; $form.Controls.Add($title)
     # 430 wide: it ends before the buttons at x 470 and does not cover them
     $stateLabel = New-Label '' 24 ($y + 38) 430 24 $FontBold; $form.Controls.Add($stateLabel)
-    $openButton = New-Button 'Відкрити dilovod' 470 ($y + 6) 170 -Primary
+    $openButton = New-Button 'Відкрити Діловод' 470 ($y + 6) 170 -Primary
     $toggleButton = New-Button '' 650 ($y + 6) 170
     $form.Controls.AddRange(@($openButton, $toggleButton))
 
@@ -1657,7 +1642,7 @@ function Show-Panel {
     $diskY = $noteY + 136
     $tState.Controls.Add((New-Label 'Місце на диску' 16 $diskY 600 24 $FontBold))
     $diskLines = @(Format-DiskLine "Диск $([System.IO.Path]::GetPathRoot($DataDir).TrimEnd([char]92)) (папка даних, копії)" (Get-FreeGb $DataDir))
-    if ([System.IO.Path]::GetPathRoot($DataDir) -ine 'C:\') { $diskLines += Format-DiskLine 'Диск C: (Docker: база і документи)' (Get-FreeGb 'C:\') }
+    if ([System.IO.Path]::GetPathRoot($DataDir) -ine 'C:\') { $diskLines += Format-DiskLine 'Диск C: (Docker: база)' (Get-FreeGb 'C:\') }
     $lineY = $diskY + 28
     foreach ($d in $diskLines) {
         $color = $Muted; if ($d.Low) { $color = $Red }
@@ -1684,10 +1669,10 @@ function Show-Panel {
     $dataOpen = New-Button 'Відкрити' 594 45 100; $tData.Controls.Add($dataOpen)
     $dataOpen.Add_Click({ Start-Process explorer.exe $DataDir })
     if (Get-ChosenDataDir) {
-        $dataText = 'Тут .env (пароль бази, адреса, порти) і журнал установки. Її не замінюють при оновленні; папки старих версій можна видаляти. Базу і документи зберігає Docker.'
+        $dataText = 'Тут .env (пароль бази, адреса, порти) і журнал установки. Її не замінюють при оновленні; папки старих версій можна видаляти. Базу зберігає Docker.'
         $dataColor = $Muted
     } else {
-        $dataText = 'Дані лежать у папці версії: при кожному оновленні їх довелося б переносити вручну. Натисніть «Перенести дані…» — один раз, далі dilovod сам знаходить папку.'
+        $dataText = 'Дані лежать у папці версії: при кожному оновленні їх довелося б переносити вручну. Натисніть «Перенести дані…» — один раз, далі Діловод сам знаходить папку.'
         $dataColor = $Red
     }
     $tData.Controls.Add((New-Label $dataText 16 84 750 44 $Font $dataColor))
@@ -1695,20 +1680,20 @@ function Show-Panel {
     $moveButton.Add_Click({
         $default = ''
         if (-not (Get-ChosenDataDir)) { $default = Get-DefaultDataDir }
-        $text = "Скопіюємо .env і журнал з $DataDir у нову папку, перевіримо кожен файл і перемкнемо dilovod. Стара папка залишиться як є — видаліть її самі, коли переконаєтеся, що все працює. База і документи (у Docker) не змінюються."
+        $text = "Скопіюємо .env і журнал з $DataDir у нову папку, перевіримо кожен файл і перемкнемо Діловод. Стара папка залишиться як є — видаліть її самі, коли переконаєтеся, що все працює. База (у Docker) не змінюється."
         $to = Show-ChooseDataDir 'Перенести дані' $text $default 'Перенести і перезапустити'
         if (-not $to) { return }
         if ($to -ieq $DataDir -or $to.StartsWith($DataDir + '\', [System.StringComparison]::OrdinalIgnoreCase)) { Show-Message 'Виберіть папку поза поточною папкою даних.' 'Warning'; return }
         $from = $DataDir
         $err = Move-DataTo $from $to
         if ($err) { Show-Error $err 'Дані не перенесено'; return }
-        Show-Message "Готово: dilovod працює з папки $to.`n`nСтару папку $from можна видалити, коли переконаєтеся, що все працює."
+        Show-Message "Готово: Діловод працює з папки $to.`n`nСтару папку $from можна видалити, коли переконаєтеся, що все працює."
         $script:NextScreen = 'panel'; $form.Close()
     })
 
     # --- Копії (1.2.5; auto\ + manual\ and «Відновити з копії» since 1.4)
     $tCopies.Controls.Add((New-Label 'Резервні копії' 16 16 600 24 $FontBold))
-    $tCopies.Controls.Add((New-Label "Копія — це база, сертифікат і .env. Ручні копії — у $ManualBackupsDir. Щоденні копії і копії бази перед оновленнями dilovod робить сам у $AutoBackupsDir." 16 46 750 44 $Font $Muted))
+    $tCopies.Controls.Add((New-Label "Копія — це база, сертифікат і .env. Ручні копії — у $ManualBackupsDir. Щоденні копії і копії бази перед оновленнями Діловод робить сам у $AutoBackupsDir." 16 46 750 44 $Font $Muted))
     $copyNow = New-Button 'Зробити копію зараз' 16 96 220 -Primary
     $copyOpen = New-Button 'Відкрити папку копій' 246 96 220
     $tCopies.Controls.AddRange(@($copyNow, $copyOpen))
@@ -1728,7 +1713,7 @@ function Show-Panel {
     $restoreList.Location = New-Object System.Drawing.Point(16, 304); $restoreList.Size = New-Object System.Drawing.Size(520, 30)
     $restoreButton = New-Button 'Відновити з копії' 548 302 220
     $tCopies.Controls.AddRange(@($restoreList, $restoreButton))
-    $tCopies.Controls.Add((New-Label 'Усе, що внесли після вибраного моменту, пропаде. Спершу dilovod зробить копію поточного стану — відновлення можна скасувати, відновившись із неї. Копія повертає базу. Версія програми, сертифікат і .env не змінюються.' 16 344 750 66 $Font $Muted))
+    $tCopies.Controls.Add((New-Label 'Усе, що внесли після вибраного моменту, пропаде. Спершу Діловод зробить копію поточного стану — відновлення можна скасувати, відновившись із неї. Копія повертає базу. Версія програми і .env не змінюються.' 16 344 750 66 $Font $Muted))
     $script:RestorePoints = @()
     $showCopies = {
         $last = @(Get-Backups 'copy') | Select-Object -First 1
@@ -1761,7 +1746,7 @@ function Show-Panel {
     $copyNow.Add_Click({
         $copyNow.Enabled = $false
         $pr = New-Progress 'Резервна копія' @('Зберігаємо базу, сертифікат і .env')
-        Step-Progress $pr 0 'dilovod працює далі, хвилину-дві.'
+        Step-Progress $pr 0 'Діловод працює далі, хвилину-дві.'
         $res = Save-Copy $pr.Detail
         Close-Progress $pr (-not $res.Error)
         if ($res.Error) { Show-Error $res.Error 'Копію не зроблено' }
@@ -1771,15 +1756,15 @@ function Show-Panel {
     $restoreButton.Add_Click({
         if ($restoreList.SelectedIndex -lt 0 -or $restoreList.SelectedIndex -ge $script:RestorePoints.Count) { return }
         $point = $script:RestorePoints[$restoreList.SelectedIndex]
-        $what = 'базу і документи'; if ($point.Kind -eq 'dump') { $what = 'лише базу (документи залишаться поточні)' }
-        $text = "Відновити dilovod з копії:`n$($point.Label)?`n`nПовернемо $what. Усе, що внесли після цього моменту (документи, справи, користувачі), пропаде.`n`nСпершу dilovod зробить копію поточного стану. Версія програми, сертифікат і .env не змінюються. dilovod буде недоступний кілька хвилин."
-        if ([System.Windows.Forms.MessageBox]::Show($text, 'dilovod', 'YesNo', 'Warning') -ne 'Yes') { return }
+        $what = 'базу і сертифікат'; if ($point.Kind -eq 'dump') { $what = 'лише базу' }
+        $text = "Відновити Діловод з копії:`n$($point.Label)?`n`nПовернемо $what. Усе, що внесли після цього моменту (документи, справи, користувачі), пропаде.`n`nСпершу Діловод зробить копію поточного стану. Версія програми і .env не змінюються. Діловод буде недоступний кілька хвилин."
+        if ([System.Windows.Forms.MessageBox]::Show($text, 'Діловод', 'YesNo', 'Warning') -ne 'Yes') { return }
         $restoreButton.Enabled = $false
-        $pr = New-Progress 'Відновлення з копії' @('Копія поточного стану', 'Повертаємо базу', 'Повертаємо документи', 'Запускаємо dilovod')
+        $pr = New-Progress 'Відновлення з копії' @('Копія поточного стану', 'Повертаємо базу', 'Запускаємо Діловод')
         $err = Restore-FromBackup $point $pr
         Close-Progress $pr (-not $err)
         if ($err) { Write-SetupLog "Відновлення не вдалося: $err"; Show-Error $err 'Відновлення не вдалося' }
-        else { Show-Message "dilovod відновлено з копії:`n$($point.Label)" }
+        else { Show-Message "Діловод відновлено з копії:`n$($point.Label)" }
         & $showCopies; & $refresh
         $restoreButton.Enabled = $true
     })
@@ -1787,7 +1772,7 @@ function Show-Panel {
     # --- Оновлення: program version
     $tUpdate.Controls.Add((New-Label 'Версія програми' 16 16 600 24 $FontBold))
     $package = Get-PackageVersion
-    $versionText = "Встановлено: dilovod $installed."
+    $versionText = "Встановлено: Діловод $installed."
     if (Test-NewerVersion $package $installed) { $versionText += " У цій папці версії — нова $package." }
     elseif ($package -and $package -ne $installed) { $versionText += " У папці програми — старіша ${package}: розпакуйте нову версію і запустіть її start.cmd." }
     else { $versionText += ' Нової версії в цій папці немає.' }
@@ -1804,14 +1789,14 @@ function Show-Panel {
     $tUpdate.Controls.Add($rollbackButton)
     $rollbackButton.Add_Click({
         $when = $rollbackDump.LastWriteTime.ToString('dd.MM.yyyy, HH:mm')
-        $text = "Повернути dilovod $previous і базу, якою вона була перед оновленням ($when)?`n`nУсе, що внесли після $when (документи, справи, користувачі), пропаде.`n`nПеред відкатом dilovod зробить копію поточного стану."
-        if ([System.Windows.Forms.MessageBox]::Show($text, 'dilovod', 'YesNo', 'Warning') -ne 'Yes') { return }
+        $text = "Повернути Діловод $previous і базу, якою вона була перед оновленням ($when)?`n`nУсе, що внесли після $when (документи, справи, користувачі), пропаде.`n`nПеред відкатом Діловод зробить копію поточного стану."
+        if ([System.Windows.Forms.MessageBox]::Show($text, 'Діловод', 'YesNo', 'Warning') -ne 'Yes') { return }
         $rollbackButton.Enabled = $false
         $pr = New-Progress "Відкат до $previous" @('Копія поточного стану', 'Повертаємо базу', 'Повертаємо версію і запускаємо')
         Step-Progress $pr 0
         $res = Save-Copy $pr.Detail
         $err = $res.Error
-        if (-not $err) { Step-Progress $pr 1 'dilovod зупинено на час відкату.'; $err = Restore-DbDump $rollbackDump.FullName }
+        if (-not $err) { Step-Progress $pr 1 'Діловод зупинено на час відкату.'; $err = Restore-DbDump $rollbackDump.FullName }
         if (-not $err) {
             Step-Progress $pr 2 'До 2 хвилин.'
             $s = Read-Settings
@@ -1822,11 +1807,11 @@ function Show-Panel {
         if ($err) { Show-Error $err 'Відкат не вдався'; $rollbackButton.Enabled = $true }
         else {
             Write-SetupLog "Відкат $installed → $previous з копії $($rollbackDump.Name)"
-            Show-Message "dilovod повернуто до версії $previous, база — на $when."
+            Show-Message "Діловод повернуто до версії $previous, база — на $when."
             $script:NextScreen = 'panel'; $form.Close()
         }
     })
-    $tUpdate.Controls.Add((New-Label "Як оновлювати: розпакуйте нову версію будь-де і запустіть у ній start.cmd — dilovod сам перенесе її в $(Get-AppDir) і відкриє панель; натисніть «Оновити до нової версії». Розпакована папка потім видаляється сама. Перед оновленням dilovod збереже копію бази: «Відкотити оновлення» поверне попередню версію з цією базою." 16 140 750 44 $Font $Muted))
+    $tUpdate.Controls.Add((New-Label "Як оновлювати: розпакуйте нову версію будь-де і запустіть у ній start.cmd — Діловод сам перенесе її в $(Get-AppDir) і відкриє панель; натисніть «Оновити до нової версії». Розпакована папка потім видаляється сама. Перед оновленням Діловод збереже копію бази: «Відкотити оновлення» поверне попередню версію з цією базою." 16 140 750 44 $Font $Muted))
     $tUpdate.Controls.Add((New-Label 'Образи в Docker' 16 206 600 24 $FontBold))
     $reloadButton = New-Button 'Перезавантажити образи' 16 238 230
     $cleanButton = New-Button 'Прибрати старі версії' 256 238 230
@@ -1838,8 +1823,8 @@ function Show-Panel {
         $list = Invoke-Docker -Arguments @('image', 'ls', '--format', '{{.Repository}}:{{.Tag}}')
         $old = @($list.Text -split "`r?`n" | Where-Object { $_ -match '^dilovod-(api|web):(.+)$' -and $keep -notcontains $Matches[2] })
         if (-not $old.Count) { Show-Message "Старих версій немає. Залишено: $($keep -join ', ')."; return }
-        $text = "Видалити з Docker старі образи?`n`n" + ($old -join "`n") + "`n`nЗалишаються: $($keep -join ', ') (поточна і попередня — для відкату). База і документи не зміняться."
-        if ([System.Windows.Forms.MessageBox]::Show($text, 'dilovod', 'YesNo', 'Question') -ne 'Yes') { return }
+        $text = "Видалити з Docker старі образи?`n`n" + ($old -join "`n") + "`n`nЗалишаються: $($keep -join ', ') (поточна і попередня — для відкату). База не зміниться."
+        if ([System.Windows.Forms.MessageBox]::Show($text, 'Діловод', 'YesNo', 'Question') -ne 'Yes') { return }
         $pr = New-Progress 'Прибирання старих версій' @('Видаляємо старі образи', 'Прибираємо невикористані шари')
         Step-Progress $pr 0 ($old -join ', ')
         $r = Invoke-Docker -Arguments (@('rmi') + $old)
@@ -1860,15 +1845,15 @@ function Show-Panel {
     $resetButton = New-Button 'Скинути пароль адміністратора' 16 188 280
     $wizardButton = New-Button 'Майстер встановлення' 306 188 250
     $tHelp.Controls.AddRange(@($resetButton, $wizardButton))
-    $tHelp.Controls.Add((New-Label 'Скидання пароля також розблоковує обліковий запис і пишеться в журнал аудиту. Майстер — щоб змінити порти або відремонтувати встановлення: налаштування, база і документи збережуться.' 16 230 750 44 $Font $Muted))
+    $tHelp.Controls.Add((New-Label 'Скидання пароля також розблоковує обліковий запис і пишеться в журнал аудиту. Майстер — щоб змінити порти або відремонтувати встановлення: налаштування і база збережуться.' 16 230 750 44 $Font $Muted))
     # 1.4 (Дмитрий 06.11): Docker Desktop stuck
     $tHelp.Controls.Add((New-Label 'Docker' 16 290 600 24 $FontBold))
     $dockerRestart = New-Button 'Перезапустити Docker' 16 322 280
     $tHelp.Controls.Add($dockerRestart)
-    $tHelp.Controls.Add((New-Label 'Коли Docker завис або «не бачить» папку даних (наприклад, диск відкрився після запуску Docker): панель закриє Docker Desktop, виконає wsl --shutdown, запустить Docker і dilovod знову. Дані не зачіпаються.' 16 364 750 44 $Font $Muted))
+    $tHelp.Controls.Add((New-Label 'Коли Docker завис або «не бачить» папку даних (наприклад, диск відкрився після запуску Docker): панель закриє Docker Desktop, виконає wsl --shutdown, запустить Docker і Діловод знову. Дані не зачіпаються.' 16 364 750 44 $Font $Muted))
     $dockerRestart.Add_Click({ $dockerRestart.Enabled = $false; [void](Invoke-DockerRestart); & $refresh; $dockerRestart.Enabled = $true })
     $wizardButton.Add_Click({
-        $answer = [System.Windows.Forms.MessageBox]::Show('Відкрити майстер встановлення? Налаштування, база і документи збережуться; можна змінити адресу і порти або відремонтувати встановлення.', 'dilovod', 'YesNo', 'Question')
+        $answer = [System.Windows.Forms.MessageBox]::Show('Відкрити майстер встановлення? Налаштування і база збережуться; можна змінити адресу і порти або відремонтувати встановлення.', 'Діловод', 'YesNo', 'Question')
         if ($answer -eq 'Yes') { $script:NextScreen = 'wizard'; $form.Close() }
     })
 
@@ -1876,8 +1861,8 @@ function Show-Panel {
         $ps = Invoke-Compose -Arguments @('ps', '--status', 'running', '--format', '{{.Service}}')
         $running = @($ps.Text -split "`r?`n" | Where-Object { $_ -in @('db', 'api', 'web') })
         $relayOk = Test-RelayRunning
-        if ($relayOk) { $relayLabel.Text = '● Працює: dilovod бачить IP-адреси комп''ютерів колег.'; $relayLabel.ForeColor = $Green }
-        else { $relayLabel.Text = '● Зупинено: колеги не відкриють dilovod зі своїх комп''ютерів.'; $relayLabel.ForeColor = $Red }
+        if ($relayOk) { $relayLabel.Text = '● Працює: Діловод бачить IP-адреси комп''ютерів колег.'; $relayLabel.ForeColor = $Green }
+        else { $relayLabel.Text = '● Зупинено: колеги не відкриють Діловод зі своїх комп''ютерів.'; $relayLabel.ForeColor = $Red }
         if ($running.Count -eq 3 -and -not $relayOk) {
             $stateLabel.Text = '● Працює лише на цьому сервері'; $stateLabel.ForeColor = $Red; $toggleButton.Text = 'Запустити'
         } elseif ($running.Count -eq 3) {
@@ -1892,12 +1877,12 @@ function Show-Panel {
     $toggleButton.Add_Click({
         $toggleButton.Enabled = $false
         if ($toggleButton.Text -eq 'Зупинити') {
-            $pr = New-Progress 'Зупинка dilovod' @('Зупиняємо базу, програму і веб-сервер')
+            $pr = New-Progress 'Зупинка Діловода' @('Зупиняємо базу, програму і веб-сервер')
             Step-Progress $pr 0 'Дані не зачіпаються.'
             $r = Invoke-Compose -Arguments @('stop')
             Close-Progress $pr ($r.Code -eq 0)
         } else {
-            $pr = New-Progress 'Запуск dilovod' @('Запускаємо і чекаємо, поки все відповість')
+            $pr = New-Progress 'Запуск Діловода' @('Запускаємо і чекаємо, поки все відповість')
             Step-Progress $pr 0 'До 2 хвилин.'
             $err = Start-Dilovod
             Close-Progress $pr (-not $err)
@@ -1907,7 +1892,7 @@ function Show-Panel {
     })
     $updateButton.Add_Click({
         $updateButton.Enabled = $false
-        $pr = New-Progress "Оновлення до $package" @('Зберігаємо копію бази', 'Завантажуємо нові образи з папки images', 'Записуємо нову версію в .env', 'Запускаємо dilovod')
+        $pr = New-Progress "Оновлення до $package" @('Зберігаємо копію бази', 'Завантажуємо нові образи з папки images', 'Записуємо нову версію в .env', 'Запускаємо Діловод')
         Step-Progress $pr 0 'Для «Відкотити оновлення». Без копії оновлення не почнеться.'
         # 1.2.5: the new version migrates the database, so without this dump there is no way back
         if (-not (Test-Path -LiteralPath $AutoBackupsDir)) { [void](New-Item -ItemType Directory -Force $AutoBackupsDir) }
@@ -1915,7 +1900,7 @@ function Show-Panel {
         $err = Save-DbDump $dump
         if ($err) {
             Remove-Item -LiteralPath $dump -Force -ErrorAction SilentlyContinue
-            $err = "Копію бази не збережено, оновлення не почато (dilovod працює на $installed):`n`n$err"
+            $err = "Копію бази не збережено, оновлення не почато (Діловод працює на $installed):`n`n$err"
         } else {
             Write-SetupLog "Копія бази перед оновленням $installed -> ${package}: $dump"
             Remove-OldBackups 'update' $KeepUpdateDumps
@@ -1934,7 +1919,7 @@ function Show-Panel {
         if ($err) { Show-StartError $err 'Оновлення не вдалося'; $updateButton.Enabled = $true }
         else {
             Write-SetupLog "Оновлено: $installed -> $package"
-            Show-Message "dilovod оновлено до версії $package."
+            Show-Message "Діловод оновлено до версії $package."
             $script:NextScreen = 'panel'; $form.Close()  # reopen: version, «Відкотити оновлення» and copies change
         }
         & $refresh
@@ -1942,10 +1927,10 @@ function Show-Panel {
     $saveLogs.Add_Click({ Save-DeveloperLogs; })
     $resetButton.Add_Click({ Show-ResetPassword })
     $reloadButton.Add_Click({
-        $answer = [System.Windows.Forms.MessageBox]::Show('Зупинити dilovod, видалити образи з Docker і завантажити їх знову з папки images? База і налаштування не зміняться.', 'dilovod', 'YesNo', 'Question')
+        $answer = [System.Windows.Forms.MessageBox]::Show('Зупинити Діловод, видалити образи з Docker і завантажити їх знову з папки images? База і налаштування не зміняться.', 'Діловод', 'YesNo', 'Question')
         if ($answer -ne 'Yes') { return }
         $reloadButton.Enabled = $false
-        $pr = New-Progress 'Перезавантаження образів' @('Зупиняємо dilovod', 'Видаляємо образи з Docker', 'Завантажуємо образи з папки images', 'Запускаємо dilovod')
+        $pr = New-Progress 'Перезавантаження образів' @('Зупиняємо Діловод', 'Видаляємо образи з Docker', 'Завантажуємо образи з папки images', 'Запускаємо Діловод')
         Step-Progress $pr 0 'База і налаштування не зачіпаються.'
         [void](Invoke-Compose -Arguments @('down'))
         Step-Progress $pr 1
@@ -1955,7 +1940,7 @@ function Show-Panel {
         $err = Import-Images $pr.Detail
         if (-not $err) { Step-Progress $pr 3 'До 2 хвилин.'; $err = Start-Dilovod }
         Close-Progress $pr (-not $err)
-        if ($err) { Show-Message ("Не вдалося:`n`n" + $err) 'Warning' } else { Show-Message 'Образи завантажено заново, dilovod працює.' }
+        if ($err) { Show-Message ("Не вдалося:`n`n" + $err) 'Warning' } else { Show-Message 'Образи завантажено заново, Діловод працює.' }
         $reloadButton.Enabled = $true; & $refresh
     })
 
@@ -1963,8 +1948,9 @@ function Show-Panel {
         # shortcuts made by an older version have no icon or an old address: renew them
         try {
             New-Shortcuts $Root $settings  # always in the folder
-            if (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'dilovod.url')) {
-                New-Shortcuts ([Environment]::GetFolderPath('Desktop')) $settings
+            $desktop = [Environment]::GetFolderPath('Desktop')
+            if (@(($OldShortcuts + $SiteShortcut) | Where-Object { Test-Path -LiteralPath (Join-Path $desktop $_) }).Count) {
+                New-Shortcuts $desktop $settings
             }
         } catch { Write-SetupLog "Ярлики: $_" }
         & $refresh
@@ -1987,7 +1973,7 @@ function Save-DeveloperLogs {
     [System.IO.File]::WriteAllText((Join-Path $work 'containers.txt'), $logs.Text, $utf8)
     $ps = Invoke-Compose -Arguments @('ps', '-a')
     $ver = Invoke-Docker -Arguments @('version')
-    $info = "dilovod $((Read-Settings)['DILOVOD_VERSION'])`r`nimages\version.txt: $(Get-PackageVersion)`r`nпапка програми: $Root`r`nпапка даних: $DataDir (data.txt: $(Get-ChosenDataDir))`r`n`r`n$($ps.Text)`r`n`r`n$($ver.Text)"
+    $info = "Діловод $((Read-Settings)['DILOVOD_VERSION'])`r`nimages\version.txt: $(Get-PackageVersion)`r`nпапка програми: $Root`r`nпапка даних: $DataDir (data.txt: $(Get-ChosenDataDir))`r`n`r`n$($ps.Text)`r`n`r`n$($ver.Text)"
     [System.IO.File]::WriteAllText((Join-Path $work 'status.txt'), $info, $utf8)
     [void](Invoke-Compose -Arguments @('cp', 'api:/data/logs', (Join-Path $work 'api-logs')))
     if (Test-Path $SetupLog) { Copy-Item $SetupLog (Join-Path $work 'setup.log') }
@@ -2001,17 +1987,17 @@ function Show-ChangeAddress($Settings) {
     <# New address for colleagues; Caddy makes a certificate for it from the same root, so
        nobody installs anything again. Returns $true when changed and web restarted. #>
     $f = New-Object System.Windows.Forms.Form
-    $f.Text = 'Змінити адресу dilovod'; $f.Size = New-Object System.Drawing.Size(560, 330)
+    $f.Text = 'Змінити адресу Діловода'; $f.Size = New-Object System.Drawing.Size(560, 330)
     $f.StartPosition = 'CenterParent'; $f.FormBorderStyle = 'FixedDialog'; $f.MaximizeBox = $false; $f.MinimizeBox = $false
     $f.BackColor = [System.Drawing.Color]::White; $f.Font = $Font
     Set-AppIcon $f
-    $f.Controls.Add((New-Label 'Адреса, за якою колеги відкриватимуть dilovod' 20 16 500 22 $FontBold))
+    $f.Controls.Add((New-Label 'Адреса, за якою колеги відкриватимуть Діловод' 20 16 500 22 $FontBold))
     $box = New-Object System.Windows.Forms.ComboBox
     $box.Location = New-Object System.Drawing.Point(20, 44); $box.Size = New-Object System.Drawing.Size(320, 28); $box.Font = $Font
     foreach ($a in Get-Addresses) { [void]$box.Items.Add($a) }
     $box.Text = Get-PrimaryAddress $Settings
     $f.Controls.Add($box)
-    $f.Controls.Add((New-Label 'Ця адреса — головна: у посиланнях і ярликах. dilovod також відкривається за іменем комп''ютера і за кожною його IP-адресою. На комп''ютерах колег нічого перевстановлювати не треба: сертифікати видає той самий кореневий.' 20 82 510 84 $Font $Muted))
+    $f.Controls.Add((New-Label 'Ця адреса — головна: у посиланнях і ярликах. Діловод також відкривається за іменем комп''ютера і за кожною його IP-адресою. На комп''ютерах колег нічого перевстановлювати не треба: сертифікати видає той самий кореневий.' 20 82 510 84 $Font $Muted))
     $hint = New-Label '' 20 170 510 40 $Font $Red
     $ok = New-Button 'Зберегти і перезапустити' 290 226 240 -Primary
     $cancel = New-Button 'Скасувати' 160 226 120
@@ -2078,7 +2064,7 @@ function Update-OldSettings {
     Write-SetupLog "Налаштування доповнено: DEFAULT_SNI=$($s['DEFAULT_SNI'])"
     if ((Get-DockerState) -eq 'running') {
         $pr = New-Progress 'Оновлення налаштувань' @('Перезапускаємо веб-сервер')
-        Step-Progress $pr 0 'Вхід за IP-адресою: сертифікат для браузерів, що відкривають dilovod за IP.'
+        Step-Progress $pr 0 'Вхід за IP-адресою: сертифікат для браузерів, що відкривають Діловод за IP.'
         $r = Invoke-Compose -Arguments @('up', '-d', '--wait', 'web') -TimeoutSec 300
         Close-Progress $pr ($r.Code -eq 0)
     }
@@ -2107,7 +2093,7 @@ function Show-PanelLoop {
 # older version folders are then removed by the panel itself (Дмитрий 11.11). Rollback needs no
 # folder: the previous images stay in Docker.
 
-$ProgramFiles = @('start.cmd', 'start.ps1', 'compose.yaml', 'dilovod.ico', 'dilovod-relay.exe')  # plus images\ (installers\ are not kept); the relay since 1.6.3
+$ProgramFiles = @('start.cmd', 'start.ps1', 'compose.yaml', 'dilovod-app.ico', 'dilovod-relay.exe')  # plus images\ (installers\ are not kept); the relay since 1.6.3
 
 function Get-AppDir {
     <# <data>\program, or $null before a data folder is chosen (the first run of the wizard) #>
@@ -2195,7 +2181,7 @@ function Install-Program([string]$From, [string]$To, $Status) {
         if (-not (Test-Path -LiteralPath $To) -and (Test-Path -LiteralPath $old)) { Rename-Item -LiteralPath $old -NewName (Split-Path -Leaf $To) -ErrorAction SilentlyContinue }
         Remove-Item -LiteralPath $new -Recurse -Force -ErrorAction SilentlyContinue
         Write-SetupLog "Не вдалося встановити програму в ${To}: $_"
-        return "Не вдалося перенести dilovod у $To.`n`nЯкщо відкрита панель dilovod з цієї папки — закрийте її і запустіть start.cmd знову.`n`n$_"
+        return "Не вдалося перенести Діловод у $To.`n`nЯкщо відкрита панель Діловода з цієї папки — закрийте її і запустіть start.cmd знову.`n`n$_"
     }
 }
 
@@ -2210,9 +2196,9 @@ function Enter-Program {
     $here = Get-PackageVersion
     $there = Get-FolderVersion $app
     if ($there -and (Test-NewerVersion $there $here)) {
-        Show-Message "У цій папці dilovod $here, а встановлено новішу $there.`n`nВідкриваємо панель встановленої версії; ця папка більше не потрібна."
+        Show-Message "У цій папці Діловод $here, а встановлено новішу $there.`n`nВідкриваємо панель встановленої версії; ця папка більше не потрібна."
     } else {
-        $pr = New-Progress "dilovod $here" @("Переносимо програму в $app")
+        $pr = New-Progress "Діловод $here" @("Переносимо програму в $app")
         Step-Progress $pr 0 'Хвилину-дві: образи великі.'
         $err = Install-Program $Root $app $pr.Detail
         Close-Progress $pr (-not $err)
@@ -2240,7 +2226,7 @@ function Remove-OldFolders([string[]]$Known) {
         else { $left += $f; Write-SetupLog "Не вдалося видалити стару папку версії: $f" }
     }
     $text = ''
-    if ($gone.Count) { $text += "dilovod тепер живе в $app. Старі папки версій видалено:`n" + ($gone -join "`n") }
+    if ($gone.Count) { $text += "Діловод тепер живе в $app. Старі папки версій видалено:`n" + ($gone -join "`n") }
     if ($left.Count) { $text += "`n`nНе вдалося видалити (закрийте вікна з цих папок, спробуємо при наступному запуску):`n" + ($left -join "`n") }
     if ($text) { Show-Message $text.Trim() }
 }
@@ -2273,8 +2259,8 @@ $chosen = Get-ChosenDataDir
 if ($chosen -and -not (Test-Path $chosen)) {
     # never recreated silently: an empty new folder would mean a new database password
     Write-SetupLog "Папку даних не знайдено: $chosen"
-    $text = "Папку даних не знайдено:`n$chosen`n`nТам налаштування dilovod (.env). Якщо диск від'єднано або перейменовано — поверніть його і запустіть start.cmd ще раз.`n`n«Так» — вибрати іншу папку в майстрі: налаштування доведеться задати заново, база і документи в Docker збережуться.`n«Ні» — вийти."
-    if ([System.Windows.Forms.MessageBox]::Show($text, 'dilovod', 'YesNo', 'Warning') -ne 'Yes') { exit }
+    $text = "Папку даних не знайдено:`n$chosen`n`nТам налаштування Діловода (.env). Якщо диск від'єднано або перейменовано — поверніть його і запустіть start.cmd ще раз.`n`n«Так» — вибрати іншу папку в майстрі: налаштування доведеться задати заново, база і документи в Docker збережуться.`n«Ні» — вийти."
+    if ([System.Windows.Forms.MessageBox]::Show($text, 'Діловод', 'YesNo', 'Warning') -ne 'Yes') { exit }
     Remove-Item -LiteralPath $DataPointer -Force -ErrorAction SilentlyContinue
     Set-DataDir $Root
     if (Show-Wizard) { Enter-Program }
@@ -2288,7 +2274,7 @@ if (-not $chosen) {
     elseif ($other -and (Test-Path (Join-Path $other '.env'))) { $source = $other }
     if ($source) {
         Set-DataDir $source
-        $text = "Налаштування dilovod лежать у папці версії:`n$source`n`nТепер вони живуть в окремій папці даних, і при оновленні їх не треба переносити. Скопіюємо .env і журнал, перевіримо кожен файл. Стара папка не зміниться."
+        $text = "Налаштування Діловода лежать у папці версії:`n$source`n`nТепер вони живуть в окремій папці даних, і при оновленні їх не треба переносити. Скопіюємо .env і журнал, перевіримо кожен файл. Стара папка не зміниться."
         $to = Show-ChooseDataDir 'Окрема папка даних' $text (Get-DefaultDataDir) 'Перенести'
         if ($to) {
             $err = Move-DataTo $source $to
@@ -2302,8 +2288,8 @@ if (-not $chosen) {
 if ($other -and -not (Get-ChosenDataDir) -and $DataDir -ieq $Root) {
     # two old-style folders, each with its own .env: starting here takes over
     Write-SetupLog "dilovod уже запущено з іншої папки: $other"
-    $text = "dilovod уже працює з іншої папки:`n$other`n`nЯкщо продовжити тут, dilovod перезапуститься з цієї папки: з її налаштуваннями (.env). База і документи ті самі.`n`nПродовжити тут?"
-    if ([System.Windows.Forms.MessageBox]::Show($text, 'dilovod', 'YesNo', 'Warning') -ne 'Yes') { exit }
+    $text = "Діловод уже працює з іншої папки:`n$other`n`nЯкщо продовжити тут, Діловод перезапуститься з цієї папки: з її налаштуваннями (.env). База та сама.`n`nПродовжити тут?"
+    if ([System.Windows.Forms.MessageBox]::Show($text, 'Діловод', 'YesNo', 'Warning') -ne 'Yes') { exit }
 }
 
 if ($Wizard -or -not (Test-Path $EnvFile)) {
@@ -2312,8 +2298,8 @@ if ($Wizard -or -not (Test-Path $EnvFile)) {
     $problems = @(Get-InstallProblems)
     if ($problems.Count) {
         Write-SetupLog ("Перевірка при запуску:`r`n" + ($problems -join "`r`n"))
-        $text = "Встановлення неповне:`n`n- " + ($problems -join "`n- ") + "`n`nВідкрити майстер встановлення, щоб виправити? Налаштування, база і документи збережуться.`n`n«Ні» — відкрити панель керування як є."
-        $answer = [System.Windows.Forms.MessageBox]::Show($text, 'dilovod', 'YesNo', 'Warning')
+        $text = "Встановлення неповне:`n`n- " + ($problems -join "`n- ") + "`n`nВідкрити майстер встановлення, щоб виправити? Налаштування і база збережуться.`n`n«Ні» — відкрити панель керування як є."
+        $answer = [System.Windows.Forms.MessageBox]::Show($text, 'Діловод', 'YesNo', 'Warning')
         if ($answer -eq 'Yes') {
             if (Show-Wizard) { Enter-Program }
         } else {

@@ -1,16 +1,21 @@
 /* «Календар» (redesign.md, rule 11; what is on a day: stages4-7.md, rules 4–8): the month, the
    week, one day. A click on a day folds the month and opens the day as a table under it. */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { api, type Doc, type User } from "../../api";
 import { ListTable, NothingFound, useList } from "../../components/DataTable";
 import { Over } from "../../components/Over";
 import { DocCard, Problem } from "../../components/DocCard";
+import { PeopleFilter } from "../../components/PeopleFilter";
 import { docColumns, docText, rowClass, useOpenDoc } from "../../components/doc";
 import { useFresh, useNewest, useOffice } from "../../components/hooks";
 import { Icon, Left, Right, SearchBox, Seg } from "../../components/ui";
 import { addDays, dateOf, docNo, documentsCount, dueOf, isoOf, longDay, look, lookOrder, todayIso, type Look } from "../../lib";
 import { Page } from "./Page";
 
+const HEAD = 36; // the names of the days
+const MIN_CELL = 44;
+const SMALL_CELL = 84; // lower than this, a day shows only its number and count
+const DAY_ROOM = 200; // the table under the month keeps at least this
 type View = "month" | "week" | "day";
 const VIEWS: { value: View; label: string }[] = [
   { value: "month", label: "Місяць" },
@@ -58,7 +63,7 @@ export default function CalendarPage({ user }: { user: User }) {
   const [view, setView] = useState<View>("month");
   const [at, setAt] = useState(todayIso());
   const [day, setDay] = useState<string | null>(null); // the day open under the month
-  const [who, setWho] = useState<number | null>(null);
+  const [who, setWho] = useState<number[]>([]);
   const [docs, setDocs] = useState<Doc[]>([]);
   const [failed, setFailed] = useState("");
   const card = useOpenDoc();
@@ -74,7 +79,7 @@ export default function CalendarPage({ user }: { user: User }) {
   const byDay = useMemo(() => {
     const map = new Map<string, Doc[]>();
     for (const d of docs) {
-      if (who && d.executor?.id !== who) continue;
+      if (who.length && !who.includes(d.executor?.id ?? 0)) continue;
       map.set(dueOf(d), [...(map.get(dueOf(d)) ?? []), d]);
     }
     map.forEach((list) => list.sort(byImportance));
@@ -101,7 +106,24 @@ export default function CalendarPage({ user }: { user: User }) {
   }[view];
   const shownDay = view === "day" ? at : view === "month" ? day : null;
   const weeks = range.length / 7;
-  const fit = weeks > 5 ? 2 : 3;
+  // the day under the month: the line between them is dragged (first-trial.md, rule 6)
+  const month = useRef<HTMLElement>(null);
+  const [tall, setTall] = useState<number | null>(null);
+  const cell = ((tall ?? 0) - HEAD) / weeks;
+  const small = day !== null && cell < SMALL_CELL;
+  const fit = day ? Math.max(1, Math.floor((cell - 44) / 32)) : weeks > 5 ? 2 : 3;
+  const stretch = (to: number) => {
+    const room = month.current!.parentElement!.getBoundingClientRect().bottom - month.current!.getBoundingClientRect().top;
+    if (to > room - 90) setDay(null); // dragged to the bottom: the day is closed
+    else setTall(Math.min(Math.max(to, HEAD + weeks * MIN_CELL), room - DAY_ROOM));
+  };
+  useEffect(() => {
+    if (!day) return;
+    // Esc closes the day, unless something over the page takes it
+    const esc = (e: globalThis.KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && !document.querySelector('[role="dialog"], [role="alertdialog"], .finder') && setDay(null);
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [day]);
   return (
     <Page
       title={title}
@@ -109,16 +131,7 @@ export default function CalendarPage({ user }: { user: User }) {
       tools={
         <>
           {user.role !== "user" && (
-            <select aria-label="Хто" value={who ?? ""} onChange={(e) => setWho(Number(e.target.value) || null)}>
-              <option value="">{user.role === "chief" ? "Увесь відділ" : "Усі люди"}</option>
-              {people
-                .filter((p) => p.role !== "superchief")
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-            </select>
+            <PeopleFilter people={people} value={who} onChange={setWho} all={user.role === "chief" ? "Увесь відділ" : "Усі люди"} />
           )}
           <Seg label="Вигляд" value={view} onChange={change} options={VIEWS} />
           <button type="button" className="btn2 square" onClick={() => move(-1)} aria-label="Назад">
@@ -144,7 +157,7 @@ export default function CalendarPage({ user }: { user: User }) {
     >
       <Problem text={failed} />
       {view === "month" && (
-        <section className={day ? "card month small" : "card month"} key={firstOf(at)} style={{ ["--weeks" as string]: weeks }}>
+        <section ref={month} className={day ? "card month small" : "card month"} key={firstOf(at)} style={{ ["--weeks" as string]: weeks, flexBasis: day && tall ? tall : undefined }}>
           <div className="month-week" aria-hidden="true">
             {WEEK.map((d) => (
               <span key={d}>{d}</span>
@@ -165,10 +178,10 @@ export default function CalendarPage({ user }: { user: User }) {
                 >
                   <span className="day-top">
                     <b className="num">{Number(iso.slice(8))}</b>
-                    {day && marks.map((k) => <i key={k} className={k} />)}
-                    {day ? all.length > 0 && <small className="num">{all.length}</small> : all.length > fit && <small className="num">ще {all.length - fit}</small>}
+                    {small && marks.map((k) => <i key={k} className={k} />)}
+                    {small ? all.length > 0 && <small className="num">{all.length}</small> : all.length > fit && <small className="num">ще {all.length - fit}</small>}
                   </span>
-                  {!day && all.slice(0, fit).map((d) => <Event key={d.id} d={d} />)}
+                  {!small && all.slice(0, fit).map((d) => <Event key={d.id} d={d} />)}
                 </button>
               );
             })}
@@ -219,6 +232,7 @@ export default function CalendarPage({ user }: { user: User }) {
           })}
         </section>
       )}
+      {view === "month" && day && <Splitter onMove={stretch} />}
       {shownDay && <Day key={shownDay} iso={shownDay} docs={on(shownDay)} opened={card.doc?.id ?? null} onOpen={card.open} onClose={view === "month" ? () => setDay(null) : undefined} />}
       {card.doc && (
         <Over label="Документ" onClose={card.close}>
@@ -237,6 +251,35 @@ export default function CalendarPage({ user }: { user: User }) {
         </Over>
       )}
     </Page>
+  );
+}
+
+/** The line between the month and the day: dragged, or ↑↓. */
+function Splitter({ onMove }: { onMove: (height: number) => void }) {
+  const from = useRef<{ y: number; height: number } | null>(null);
+  const height = (el: Element) => el.previousElementSibling!.getBoundingClientRect().height;
+  return (
+    <div
+      className="splitter"
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label="Висота календаря"
+      tabIndex={0}
+      onPointerDown={(e: PointerEvent<HTMLDivElement>) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        from.current = { y: e.clientY, height: height(e.currentTarget) };
+      }}
+      onPointerMove={(e) => from.current && onMove(from.current.height + e.clientY - from.current.y)}
+      onPointerUp={() => (from.current = null)}
+      onPointerCancel={() => (from.current = null)}
+      onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
+        if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+        e.preventDefault();
+        onMove(height(e.currentTarget) + (e.key === "ArrowDown" ? 40 : -40));
+      }}
+    >
+      <i aria-hidden="true" />
+    </div>
   );
 }
 

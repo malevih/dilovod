@@ -28,6 +28,7 @@ from dilovod.api import (
     profile,
     proposals,
     reports,
+    server,
     users,
 )
 from dilovod.api import sessions as login_sessions
@@ -85,12 +86,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.undo = Undo(sessions)
     app.state.reconciliation = Reconciliation(sessions)
     app.state.settings = settings
+    app.state.sessions_factory = sessions
+    app.state.started_at = datetime.now(UTC)
     observability.install(app)
     logging.getLogger("dilovod").info(f"dilovod {VERSION} started")
     _errors(app)
     _routes(app)
     app.include_router(users.router)
     app.include_router(errors.router)
+    app.include_router(server.router)
     app.include_router(live.router)
     app.include_router(login_sessions.router)
     app.include_router(proposals.router)

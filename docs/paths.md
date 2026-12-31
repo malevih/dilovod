@@ -18,14 +18,14 @@ Downloads\dilovod-0.5.1\      unpacked package (any name): its start.cmd copies 
 └─ installers\                Docker Desktop and WSL, for a server without them (not copied)
 
 D:\dilovod-data\              data folder (C:\dilovod-data if there is no local D:)
-├─ program\                   the program: start.cmd, start.ps1, compose.yaml, dilovod.ico, images\
+├─ program\                   the program: start.cmd, start.ps1, compose.yaml, dilovod-app.ico, images\
 ├─ .env                       made by the wizard: version, database password, server address, ports
 ├─ logs\setup.log             every error the wizard or the panel showed
 ├─ status\status.json         written by the panel: copies, free space («Адміністрування» → «Сервер»)
 └─ backups\
    ├─ auto\                   before-<old>-to-<new>_<time>.dump before an update (5 kept);
    │                          daily-<time>\ Mon–Fri, the same content as a manual copy (7 kept)
-   └─ manual\                 «Зробити копію зараз»: copy-<time>\ (db.dump, storage\, caddy-data\, .env), 5 kept
+   └─ manual\                 «Зробити копію зараз»: copy-<time>\ (db.dump, caddy-data\, .env), 5 kept
 ```
 
 The wizard creates the data folder (step «Налаштування», «Змінити…» to pick another). It must be

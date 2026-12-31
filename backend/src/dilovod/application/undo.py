@@ -27,6 +27,7 @@ LABELS = {
     AuditAction.DOCUMENT_COMPLETED: "позначив «Виконано»",
     AuditAction.DOCUMENT_APPROVED: "закрив",
     AuditAction.DOCUMENT_RETURNED: "повернув на доопрацювання",
+    AuditAction.DOCUMENT_DEADLINE: "змінив строк",
     AuditAction.DOCUMENT_FILED: "долучив до справи",
     AuditAction.FILING_CHANGED: "дописав том і аркуші",
 }

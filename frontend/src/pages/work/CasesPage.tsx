@@ -6,9 +6,9 @@ import { api, type CaseCard, type CaseEntry, type CaseRow, type Location, type P
 import { ListTable, NothingFound, useList, type Column } from "../../components/DataTable";
 import { OVERSEER, Problem } from "../../components/DocCard";
 import { Field, TextField } from "../../components/form";
-import { useAction, useAutosave, useForm, useFresh, useNewest, useOffice } from "../../components/hooks";
+import { useAction, useForm, useFresh, useNewest, useOffice } from "../../components/hooks";
 import { useUndo } from "../../components/Undo";
-import { Loading, Modal, SearchBox, Strip } from "../../components/ui";
+import { ClearButton, Loading, Modal, SearchBox, Strip } from "../../components/ui";
 import { dmy, docNo, message } from "../../lib";
 import { Page } from "./Page";
 
@@ -141,11 +141,11 @@ function Entries({ card, user, people, onChanged }: { card: CaseCard; user: User
   const fills = card.responsible.id === user.id || OVERSEER(user);
   const columns = useMemo<Column<CaseEntry>[]>(
     () => [
-      { key: "no", label: "№", width: 150, render: (e) => <span className="docno">{docNo(e.number)}</span>, sort: (e) => e.number },
+      { key: "no", label: "№", width: 126, render: (e) => <span className="docno">{docNo(e.number)}</span>, sort: (e) => e.number },
       { key: "what", label: "Стислий зміст", render: (e) => (e.summary === null ? <span className="muted">зміст бачить виконавець</span> : <b className="what">{e.summary || "—"}</b>), sort: (e) => e.summary ?? "" },
-      { key: "date", label: "Дата", width: 120, render: (e) => <span className="num">{dmy(e.doc_date)}</span>, sort: (e) => e.doc_date },
+      { key: "date", label: "Дата", width: 112, render: (e) => <span className="num">{dmy(e.doc_date)}</span>, sort: (e) => e.doc_date },
       ...(fills
-        ? [{ key: "vol", label: "Том, аркуші, де зараз", width: 430, render: (e: CaseEntry) => <FilingRow entry={e} onSaved={onChanged} />, sort: (e: CaseEntry) => e.volume ?? 0 }]
+        ? [{ key: "vol", label: "Том", parts: ["Аркуші", "Де зараз"], width: 400, render: (e: CaseEntry) => <FilingRow entry={e} onSaved={onChanged} />, sort: (e: CaseEntry) => e.volume ?? 0 }]
         : [
             { key: "vol", label: "Том", width: 90, render: (e: CaseEntry) => e.volume ?? "—", sort: (e: CaseEntry) => e.volume ?? 0 },
             { key: "sheets", label: "Аркуші", width: 120, render: (e: CaseEntry) => e.sheets || "—" },
@@ -173,55 +173,68 @@ function Entries({ card, user, people, onChanged }: { card: CaseCard; user: User
   );
 }
 
-/** One filing in a row: saved when one leaves a field, as in the document's card. */
+/** Where one paper is: text, and boxes only after «Змінити» (first-trial.md, rule 9). */
 function FilingRow({ entry, onSaved }: { entry: CaseEntry; onSaved: () => void }) {
-  const start = { volume: entry.volume ? String(entry.volume) : "", sheets: entry.sheets, location: entry.location };
-  const form = useForm(start);
+  const form = useForm({ volume: "", sheets: "", location: entry.location });
   const v = form.values;
+  const { busy, run } = useAction();
   const { offer, say } = useUndo();
-  const save = useCallback(
-    async (x: typeof start) => {
-      try {
-        await api.fillFiling(entry.document_id, x.volume ? Number(x.volume) : null, x.sheets, x.location);
-      } catch (e) {
-        say(`${docNo(entry.number)}: не збережено. ${message(e)}`);
-        throw e;
-      }
-      offer({ text: `${docNo(entry.number)}: збережено`, doc: entry.document_id, action: "filing_changed", after: onSaved });
-      onSaved();
-    },
-    [entry.document_id, entry.number, offer, say, onSaved],
-  );
-  const auto = useAutosave(v, save);
-  const { reset } = form;
-  const { reset: saved } = auto;
-  const key = JSON.stringify(start);
-  useEffect(() => {
-    reset(JSON.parse(key) as typeof start); // «Скасувати» or a colleague's change
-    saved(JSON.parse(key) as typeof start);
-  }, [key, reset, saved]);
-  const leave = () => void auto.commit();
+  const [editing, setEditing] = useState(false);
   const empty = !entry.volume || !entry.sheets;
+  if (!editing)
+    return (
+      <span className="filing">
+        <span className="num">{entry.volume ?? "—"}</span>
+        <span className="num cut">{entry.sheets || "—"}</span>
+        <span className="cut">{entry.location_label}</span>
+        <button
+          type="button"
+          className="btn2 small"
+          aria-label={`${empty ? "Вписати" : "Змінити"}, ${docNo(entry.number)}`}
+          onClick={() => {
+            form.reset({ volume: entry.volume ? String(entry.volume) : "", sheets: entry.sheets, location: entry.location });
+            setEditing(true);
+          }}
+        >
+          {empty ? "Вписати" : "Змінити"}
+        </button>
+      </span>
+    );
   return (
-    <span className={empty ? "filing unfilled" : "filing"} onKeyDown={(e) => e.key === "Enter" && leave()}>
-      <input className="input num" inputMode="numeric" value={v.volume} onChange={(e) => form.set("volume", e.target.value.replace(/\D/g, ""))} onBlur={leave} placeholder="том" aria-label={`Том, ${docNo(entry.number)}`} />
-      <input className="input num" value={v.sheets} onChange={(e) => form.set("sheets", e.target.value.replace(/[^\d,\s–-]/g, ""))} onBlur={leave} placeholder="аркуші" aria-label={`Аркуші, ${docNo(entry.number)}`} />
-      <select
-        aria-label={`Де зараз, ${docNo(entry.number)}`}
-        value={v.location}
-        onChange={(e) => {
-          const location = e.target.value as Location;
-          form.set("location", location);
-          void auto.commit({ ...v, location });
-        }}
-      >
+    <form
+      className="filing"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void run(async () => {
+          try {
+            await api.fillFiling(entry.document_id, v.volume ? Number(v.volume) : null, v.sheets, v.location);
+          } catch (err) {
+            say(`${docNo(entry.number)}: не збережено. ${message(err)}`);
+            return; // the boxes stay open with what was typed
+          }
+          setEditing(false);
+          offer({ text: `${docNo(entry.number)}: збережено`, doc: entry.document_id, action: "filing_changed", after: onSaved });
+          onSaved();
+        });
+      }}
+      onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setEditing(false))}
+    >
+      <input className="input num" inputMode="numeric" autoFocus value={v.volume} onChange={(e) => form.set("volume", e.target.value.replace(/\D/g, ""))} placeholder="1" aria-label={`Том, ${docNo(entry.number)}`} />
+      <input className="input num" value={v.sheets} onChange={(e) => form.set("sheets", e.target.value.replace(/[^\d,\s–-]/g, ""))} placeholder="1-3" aria-label={`Аркуші, ${docNo(entry.number)}`} />
+      <select aria-label={`Де зараз, ${docNo(entry.number)}`} value={v.location} onChange={(e) => form.set("location", e.target.value as Location)}>
         {LOCATIONS.map(([value, label]) => (
           <option key={value} value={value}>
             {label}
           </option>
         ))}
       </select>
-    </span>
+      <span className="filing-do">
+        <button className="btn1 small" disabled={busy} aria-busy={busy}>
+          Зберегти
+        </button>
+        <ClearButton label="Не змінювати" onClick={() => setEditing(false)} />
+      </span>
+    </form>
   );
 }
 

@@ -269,9 +269,6 @@ input::placeholder { color: var(--ink-3); opacity: 1; }
 .box.small .eye { flex: 0 0 34px; height: 32px; }
 .box.bad { border-color: var(--err-fill); }
 .box.good { border-color: var(--ok-fill); }
-.seg2 { display: flex; padding: 3px; border-radius: var(--radius); background: var(--line-2); }
-.seg2 button { flex: 1; height: 34px; border: 0; border-radius: var(--radius); background: transparent; font-size: 14px; font-weight: 500; color: var(--ink-2); cursor: pointer; }
-.seg2 button.on { background: var(--panel); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px var(--shade); }
 
 /* --- version (step 4) and the developer export (step 5) -------------------------------- */
 .appver { margin-top: auto; padding: 16px 48px 20px; display: flex; justify-content: flex-end; font-size: 12px; color: var(--muted); min-height: 18px; }
@@ -445,13 +442,14 @@ input::placeholder { color: var(--ink-3); opacity: 1; }
    sheet and leaves the sign-in with a manila spine. Behind: a living journal and the big word. */
 .login3 { --radius: 2px; position: relative; min-height: 100%; overflow: hidden; background: var(--desk); display: flex; align-items: center; justify-content: center; padding: 96px 16px; }
 .login3-desk { position: absolute; inset: 0; pointer-events: none; }
-/* it moves once and stops, and waits while the window is not looked at or someone signs in */
-.login3-journal { position: absolute; left: 0; right: 0; top: -308px; animation: journal 14s 900ms cubic-bezier(0.2, 0.6, 0.2, 1) both; }
-.login3.still .login3-journal { animation-play-state: paused; }
-@keyframes journal { from { transform: none; } to { transform: translateY(308px); } }
+/* both run without end, slowly: only transform, and a hidden tab stops them by itself */
+.login3-journal { position: absolute; left: 0; right: 0; top: 0; will-change: transform; animation: journal 110s linear infinite; }
+@keyframes journal { from { transform: translateY(-50%); } }
 .login3-row { display: grid; grid-template-columns: 150px 90px 300px 260px 1fr; gap: 24px; padding: 0 56px; height: 44px; align-items: center; border-bottom: 1px solid var(--desk-line); color: var(--desk-text); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .login3-fade { position: absolute; inset: 0; background: linear-gradient(var(--desk) 0, transparent 22%, transparent 60%, var(--desk) 88%); }
-.login3-word { position: absolute; left: 0; bottom: -80px; font-size: 360px; font-weight: 700; letter-spacing: -0.045em; line-height: 1; color: var(--desk-word); white-space: nowrap; }
+.login3-word { position: absolute; left: 0; bottom: -80px; will-change: transform; animation: word 90s linear infinite; font-size: 360px; font-weight: 700; letter-spacing: -0.045em; line-height: 1; color: var(--desk-word); white-space: nowrap; }
+.login3-word span { white-space: pre; }
+@keyframes word { to { transform: translateX(-50%); } }
 .login3-brand { position: absolute; left: 56px; top: 48px; display: flex; align-items: center; gap: 12px; color: var(--panel); }
 .login3-brand b { font-size: 18px; }
 .login3-version { position: absolute; right: 32px; top: 52px; font-size: 13px; color: var(--ink-3); }
@@ -462,7 +460,7 @@ input::placeholder { color: var(--ink-3); opacity: 1; }
 .book-page h1 { font-size: 34px; font-weight: 700; line-height: 1.1; }
 .book-cover { position: absolute; left: 64px; top: 0; right: 0; bottom: 0; transform-origin: left center; transform-style: preserve-3d; pointer-events: none;
   transform: rotateY(-360deg) translateZ(-2px); /* the end state: with less motion the cover is simply behind */
-  animation: cover-round 820ms 150ms cubic-bezier(0.55, 0, 0.35, 1) both; }
+  animation: cover-round 1500ms 250ms cubic-bezier(0.6, 0, 0.3, 1) both; }
 .book-cover > div { position: absolute; inset: 0; backface-visibility: hidden; }
 .book-front { background: var(--panel); padding: 56px 48px; display: flex; flex-direction: column; gap: 16px; border-left: 1px solid var(--line); }
 .book-front b.title { font-size: 42px; font-weight: 700; line-height: 1.1; letter-spacing: -0.01em; }
@@ -470,21 +468,20 @@ input::placeholder { color: var(--ink-3); opacity: 1; }
 @keyframes cover-round { from { transform: rotateY(0) translateZ(1px); } to { transform: rotateY(-360deg) translateZ(-2px); } }
 .book.open .book-cover { animation: none; transform: rotateY(-360deg) translateZ(-2px); }
 .book-page > * { animation: rise 420ms var(--ease) backwards; }
-.book-page > :nth-child(1) { animation-delay: 700ms; }
-.book-page > :nth-child(2) { animation-delay: 760ms; }
-.book-page > :nth-child(3) { animation-delay: 820ms; }
-.book-page > :nth-child(n + 4) { animation-delay: 880ms; }
+.book-page > :nth-child(1) { animation-delay: 1300ms; }
+.book-page > :nth-child(2) { animation-delay: 1380ms; }
+.book-page > :nth-child(3) { animation-delay: 1460ms; }
+.book-page > :nth-child(n + 4) { animation-delay: 1540ms; }
 .book.open .book-page > * { animation: none; }
-.stamp-sq { width: 32px; height: 32px; background: var(--accent); flex: 0 0 auto; }
 .book-line { display: flex; align-items: baseline; gap: 12px; border-bottom: 1px solid var(--ink); padding: 6px 0; font-size: 15px; color: var(--ink-2); }
 .book-line b { font-size: 17px; color: var(--ink); font-weight: 600; }
 .book .box { height: 50px; }
 .book .box input { font-size: 17px; padding-left: 14px; }
 .login2-go {
-  height: 52px; border: 0; border-radius: var(--radius); background: var(--accent); color: var(--on-accent);
+  height: 52px; border: 0; border-radius: var(--radius); background: var(--ink); color: var(--panel);
   font-size: 17px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; cursor: pointer;
 }
-.login2-go:hover { background: var(--accent-dark); }
+.login2-go:hover { background: var(--ink-2); }
 .login2-go:disabled { opacity: 0.6; cursor: default; }
 @media (max-width: 700px) { .login3-word, .login3-journal { display: none; } .book-page { padding: 40px 24px; } }
 .logo.draw .lines { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 700ms var(--ease) 150ms forwards; }
@@ -601,6 +598,10 @@ a.btn2 { display: inline-flex; align-items: center; text-decoration: none; }
 .date-row { display: flex; gap: 6px; }
 .date-row > .input-wrap { flex: 1; min-width: 0; }
 .btn2.day { width: 50px; padding: 0; }
+.date-row.with-days { flex-wrap: wrap; }
+.date-row.with-days > .input-wrap { flex: 1 0 100%; }
+.date-row.with-days > .day { flex: 1 1 50px; width: auto; }
+.date-row.with-days > .day[aria-label="Сьогодні"] { flex-basis: 96px; }
 .btn2.square { width: 44px; padding: 0; }
 .btn2.quiet { height: 36px; padding: 0 12px; border-color: transparent; font-size: 14px; }
 .btn2:disabled { opacity: 0.45; cursor: default; }
@@ -634,9 +635,9 @@ a.btn2 { display: inline-flex; align-items: center; text-decoration: none; }
 
 /* суперначальник: the new one on the left */
 .desk-super { flex-direction: row; position: relative; }
-.register { flex: 0 0 460px; display: flex; flex-direction: column; gap: 14px; padding: 24px; overflow: auto; }
+.register { flex: 0 0 460px; align-self: flex-start; max-height: 100%; display: flex; flex-direction: column; gap: 14px; padding: 24px; overflow: auto; }
 .register h1 { font-size: 24px; line-height: 32px; letter-spacing: -0.01em; }
-.register .big { position: sticky; bottom: 0; margin-top: auto; flex: none; }
+.register .big { position: sticky; bottom: 0; margin-top: 6px; flex: none; }
 .tbl tbody tr.row-in td { animation: row-in var(--t-slow) var(--ease); background: var(--hover); }
 
 /* the card beside the list */
@@ -726,9 +727,13 @@ input:placeholder-shown { text-overflow: ellipsis; }
 .case-head { flex: none; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 0 10px 0 24px; }
 .case-head h2 { min-width: 0; font-size: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .case-head .muted { white-space: nowrap; }
-.filing { display: grid; grid-template-columns: 80px 130px 1fr; gap: 8px; }
-.filing .input, .filing select:not([class]) { height: 36px; padding: 0 12px; border-color: var(--line); }
-.filing.unfilled .input:placeholder-shown { border-color: var(--ink); }
+.filing { display: grid; grid-template-columns: 56px 80px 1fr 118px; gap: 6px; align-items: center; min-height: 36px; }
+.filing .input, .filing select:not([class]) { height: 36px; min-width: 0; padding: 0 10px; border-color: var(--line); }
+.filing-head { display: grid; grid-template-columns: 56px 80px 1fr 118px; gap: 6px; }
+.filing > .btn2 { justify-self: end; }
+.filing select:not([class]) { padding-right: 24px; background-position: right 9px center; }
+.filing-do { display: flex; align-items: center; justify-content: flex-end; }
+.filed { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin: 0; }
 
 /* «Дошка» */
 .board { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 12px; animation: swap 280ms var(--ease); }
@@ -745,6 +750,9 @@ input:placeholder-shown { text-overflow: ellipsis; }
 /* «Календар» */
 .month { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; animation: swap 280ms var(--ease); }
 .month.small { flex: 0 0 calc(36px + var(--weeks) * 52px); }
+.splitter { flex: none; display: flex; align-items: center; justify-content: center; height: 16px; margin: -8px 0; border-radius: var(--radius); cursor: row-resize; touch-action: none; }
+.splitter i { width: 64px; height: 4px; border-radius: 4px; background: var(--line-strong); transition: background-color var(--t-fast) ease; }
+.splitter:hover i, .splitter:active i, .splitter:focus-visible i { background: var(--ink); }
 .month-week { display: grid; grid-template-columns: repeat(7, 1fr); flex: none; background: var(--hover); border-bottom: 1px solid var(--line); font-size: 14px; line-height: 35px; font-weight: 600; text-align: center; }
 .month-days { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 1px; background: var(--line); }
 .month-days button { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border: 0; background: var(--panel); text-align: left; font: inherit; color: var(--ink); overflow: hidden; cursor: pointer; transition: background-color var(--t-fast) ease; }
@@ -888,4 +896,42 @@ input:placeholder-shown { text-overflow: ellipsis; }
   .beside > .doc-card:not(.wide) { position: fixed; top: 64px; }
   .worker-list, .case-list, .register { flex: none; }
   .fill > .tbl-scroll, .work-rows { flex: none; max-height: 70vh; }
+}
+
+/* the lists people pick from, side by side */
+.lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); align-items: start; gap: 16px; }
+.lists > section { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+/* ── the first trial (docs/contracts/first-trial.md) ── */
+.do-more { display: flex; flex-wrap: wrap; gap: 8px; }
+.do-more:empty { display: none; }
+.do-more > .do { flex: 1 0 100%; }
+.server { flex: none; display: flex; flex-wrap: wrap; gap: 12px 48px; margin: 0; padding: 16px 24px; }
+.server dt { font-size: 13px; color: var(--ink-2); }
+.server dd { margin: 2px 0 0; font-size: 16px; font-weight: 600; }
+
+.people-filter { position: relative; }
+.people-filter > button { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.people-filter .menu { top: calc(100% + 6px); width: 320px; padding: 12px; border-radius: 14px; }
+.people-filter .menu button.btn1, .people-filter .menu button.btn2 { width: auto; height: 44px; justify-content: center; font-weight: 600; }
+.people-filter .menu .btn1, .people-filter .menu .btn1:hover { color: var(--on-accent); background: var(--accent); }
+.people-filter .menu .btn2 { border: 1px solid var(--line-strong); color: var(--ink); }
+.people-filter .menu .search button { width: auto; }
+.people-filter ul { max-height: 300px; margin: 8px 0; padding: 0; overflow: auto; list-style: none; }
+.people-filter li.muted { padding: 12px; font-size: 14px; }
+.people-filter li label { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 10px; border-radius: var(--radius); font-size: 15px; cursor: pointer; }
+.people-filter li label:hover { background: var(--hover); }
+.people-filter li input { width: 18px; height: 18px; accent-color: var(--ink); }
+.people-filter footer { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+/* the open list of a dropdown in our own look; a browser without it shows its own */
+@supports (appearance: base-select) {
+  select:not([class]), select.sel, .input.sel:is(select), ::picker(select) { appearance: base-select; }
+  select:not([class]), select.sel { display: inline-flex; align-items: center; white-space: nowrap; }
+  .field > select.sel { display: flex; }
+  select::picker-icon { display: none; }
+  ::picker(select) { min-width: anchor-size(width); max-height: 340px; margin: 6px 0; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); box-shadow: 0 12px 30px var(--shade); }
+  option { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 12px; border-radius: var(--radius); font-size: 15px; font-weight: 400; color: var(--ink); white-space: nowrap; }
+  option:hover, option:focus-visible { background: var(--hover); outline: none; }
+  option:checked { font-weight: 600; }
+  option::checkmark { order: 1; margin-left: auto; }
 }
