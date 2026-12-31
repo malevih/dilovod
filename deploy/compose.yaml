@@ -35,7 +35,6 @@ services:
       SECURE_COOKIES: "true"
       STATUS_FILE: /srv/status/status.json  # 1.7.0: written by the panel, «Сервер» reads it
     volumes:
-      - storage:/data/storage
       - logs:/data/logs  # dilovod.log, rotated: «Зберегти журнал для розробника» copies it
       # 1.7.0: <data>\status\status.json — copies and disk for «Адміністрування» → «Сервер».
       # The panel overwrites it every 10 minutes (start.ps1, Write-Status); read-only here.
@@ -66,7 +65,6 @@ services:
 
 volumes:
   db-data:
-  storage:
   logs:
   caddy-data:
   caddy-config:

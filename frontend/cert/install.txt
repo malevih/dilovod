@@ -1,26 +1,26 @@
 @echo off
 chcp 65001 >nul
-echo dilovod: встановлюємо сертифікат для цього користувача Windows...
+echo Діловод: встановлюємо сертифікат для цього користувача Windows...
 echo.
 call :get "http://{{.Req.Host}}/cert/dilovod-root.crt" "%TEMP%\dilovod-root.crt" || goto fail
 certutil -user -addstore Root "%TEMP%\dilovod-root.crt" >nul || goto fail
 del "%TEMP%\dilovod-root.crt" >nul 2>&1
 echo Сертифікат встановлено.
 echo.
-echo Створюємо ярлик dilovod на робочому столі...
+echo Створюємо ярлик Діловод на робочому столі...
 set "DILOVOD_DIR=%LOCALAPPDATA%\dilovod"
 if not exist "%DILOVOD_DIR%" mkdir "%DILOVOD_DIR%"
-call :get "http://{{.Req.Host}}/cert/dilovod.ico" "%DILOVOD_DIR%\dilovod.ico" || goto noshortcut
+call :get "http://{{.Req.Host}}/cert/dilovod-app.ico" "%DILOVOD_DIR%\dilovod-app.ico" || goto noshortcut
 rem A .lnk, not a .url: a .url keeps the icon path in the ANSI code page and loses it for a
 rem Cyrillic user name. The desktop folder comes from Windows (it may live in OneDrive).
-powershell -NoProfile -Command "$ErrorActionPreference='Stop'; $desktop=[Environment]::GetFolderPath('Desktop'); $s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $desktop 'dilovod.lnk')); $s.TargetPath=(Join-Path $env:WINDIR 'explorer.exe'); $s.Arguments='{{env "PUBLIC_URL"}}'; $s.IconLocation=(Join-Path $env:LOCALAPPDATA 'dilovod\dilovod.ico')+',0'; $s.Save()" || goto noshortcut
-echo Ярлик dilovod є на робочому столі.
+powershell -NoProfile -Command "$ErrorActionPreference='Stop'; $desktop=[Environment]::GetFolderPath('Desktop'); $s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $desktop 'dilovod.lnk')); $s.TargetPath=(Join-Path $env:WINDIR 'explorer.exe'); $s.Arguments='{{env "PUBLIC_URL"}}'; $s.IconLocation=(Join-Path $env:LOCALAPPDATA 'dilovod\dilovod-app.ico')+',0'; $s.Save(); Move-Item -LiteralPath (Join-Path $desktop 'dilovod.lnk') -Destination (Join-Path $desktop 'Діловод.lnk') -Force" || goto noshortcut
+echo Ярлик Діловод є на робочому столі.
 goto done
 :noshortcut
-echo Ярлик створити не вдалося. Відкривайте dilovod за адресою {{env "PUBLIC_URL"}}
+echo Ярлик створити не вдалося. Відкривайте Діловод за адресою {{env "PUBLIC_URL"}}
 :done
 echo.
-echo Готово. Закрийте браузер повністю і відкрийте dilovod ярликом або за адресою {{env "PUBLIC_URL"}}
+echo Готово. Закрийте браузер повністю і відкрийте Діловод ярликом або за адресою {{env "PUBLIC_URL"}}
 echo.
 pause
 exit /b 0

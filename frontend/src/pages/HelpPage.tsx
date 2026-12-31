@@ -9,7 +9,7 @@ export default function HelpPage({ part, admin }: { part: "people" | "admin"; ad
   const title = part === "admin" ? "Довідка для адміністратора" : "Довідка";
 
   useEffect(() => {
-    document.title = `${title} — dilovod`;
+    document.title = `${title} — Діловод`;
   }, [title]);
 
   // «На цій сторінці» marks the section being read, like GitHub and Stripe docs: the last one

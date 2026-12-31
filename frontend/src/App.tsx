@@ -330,7 +330,7 @@ function SessionExpired({ onLogin }: { onLogin: () => void }) {
           Сеанс завершено
         </h2>
         <p id="se-text" style={{ margin: 0, color: "var(--muted)" }}>
-          Довго не було дій, скінчився час сеансу або його завершили з іншого місця. Увійдіть знову, і dilovod поверне вас на цю саму сторінку.
+          Довго не було дій, скінчився час сеансу або його завершили з іншого місця. Увійдіть знову, і Діловод поверне вас на цю саму сторінку.
         </p>
         <button ref={button} className="btn1" style={{ alignSelf: "stretch", height: 48 }} onClick={onLogin}>
           Увійти знову

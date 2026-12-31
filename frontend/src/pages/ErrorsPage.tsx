@@ -12,7 +12,7 @@ import { when } from "../lib";
 
 /** Everything a developer needs, one error after another, plain text. */
 function asText(rows: ErrorEntry[]): string {
-  const lines = [`dilovod — помилки програми, ${new Date().toLocaleString("uk-UA")}`, ""];
+  const lines = [`Діловод — помилки програми, ${new Date().toLocaleString("uk-UA")}`, ""];
   for (const r of rows) {
     lines.push(
       `[${r.kind_label}] ${r.message}`,

@@ -38,7 +38,7 @@ docker save -o "$out/images/dilovod-web.tar" "dilovod-web:$version"
 docker save -o "$out/images/postgres.tar" "$postgres"
 echo "$version" > "$out/images/version.txt"
 
-cp deploy/compose.yaml deploy/start.cmd deploy/start.ps1 deploy/dilovod.ico "$out/"
+cp deploy/compose.yaml deploy/start.cmd deploy/start.ps1 deploy/dilovod-app.ico "$out/"
 cp docs/paths.md "$out/paths.md"
 printf '%s\r\n' \
   'Сюди покладіть «Docker Desktop Installer.exe» для сервера, де Docker ще не встановлений.' \

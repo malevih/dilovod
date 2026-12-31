@@ -20,7 +20,7 @@ function useVersion(): string {
 /** Bottom right of the white content area, on every page after login. */
 export function AppFooter() {
   const version = useVersion();
-  return <footer className="appver">{version && `dilovod ${version}`}</footer>;
+  return <footer className="appver">{version && `Діловод ${version}`}</footer>;
 }
 
 /** The pill next to the logo on the login page's navy side. */

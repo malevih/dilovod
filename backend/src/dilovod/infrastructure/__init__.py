@@ -1,1 +1,1 @@
-"""Infrastructure layer: files, external tools and libraries (python-docx, LibreOffice)."""
+"""Infrastructure layer: the database, logs, live events."""

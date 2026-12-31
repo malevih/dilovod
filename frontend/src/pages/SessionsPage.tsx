@@ -6,7 +6,7 @@ import { limitsText } from "../lib";
 
 export default function SessionsPage({ me }: { me: User }) {
   useEffect(() => {
-    document.title = "Мої сеанси — dilovod";
+    document.title = "Мої сеанси — Діловод";
   }, []);
   return (
     <>

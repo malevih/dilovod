@@ -20,8 +20,8 @@ export function when(iso: string | null): string {
 /** The same limits as ``domain/sessions.py``: said to the person, decided by the server. */
 export function limitsText(role: Role): string {
   return role === "admin"
-    ? "Сеанс адміністратора триває до 2 годин; 15 хвилин без дій — і dilovod попросить увійти знову."
-    : "Сеанс триває робочий день (12 годин); година без дій — і dilovod попросить увійти знову.";
+    ? "Сеанс адміністратора триває до 2 годин; 15 хвилин без дій — і Діловод попросить увійти знову."
+    : "Сеанс триває робочий день (12 годин); година без дій — і Діловод попросить увійти знову.";
 }
 
 /** 1.8: officers up to полковник (backend domain/users.py RANKS, the same order). */

@@ -11,7 +11,7 @@ $wanted = 'Get-FolderVersion', 'Test-VersionFolder', 'Get-OldFolders', 'Install-
 foreach ($fn in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $false)) {
     if ($wanted -contains $fn.Name) { . ([scriptblock]::Create($fn.Extent.Text)) }
 }
-$ProgramFiles = @('start.cmd', 'start.ps1', 'compose.yaml', 'dilovod.ico', 'dilovod-relay.exe')
+$ProgramFiles = @('start.cmd', 'start.ps1', 'compose.yaml', 'dilovod-app.ico', 'dilovod-relay.exe')
 $script:logged = @()
 function Write-SetupLog([string]$Text) { $script:logged += $Text }
 $failed = 0
@@ -20,7 +20,7 @@ function Check([string]$Name, [bool]$Ok) {
 }
 function New-Package([string]$Path, [string]$Version) {
     New-Item -ItemType Directory -Force (Join-Path $Path 'images'), (Join-Path $Path 'installers') | Out-Null
-    foreach ($f in 'start.cmd', 'start.ps1', 'compose.yaml', 'dilovod.ico') { Set-Content -LiteralPath (Join-Path $Path $f) $f }
+    foreach ($f in 'start.cmd', 'start.ps1', 'compose.yaml', 'dilovod-app.ico') { Set-Content -LiteralPath (Join-Path $Path $f) $f }
     Set-Content -LiteralPath (Join-Path $Path 'images/version.txt') $Version
     Set-Content -LiteralPath (Join-Path $Path 'images/dilovod-api.tar') ('x' * 5000)
     Set-Content -LiteralPath (Join-Path $Path 'installers/Docker Desktop Installer.exe') 'big'
