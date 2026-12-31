@@ -21,7 +21,7 @@ export const Problem = ({ text }: { text: string }) =>
     </p>
   ) : null;
 
-export function Choice({ items, kind, value, onChange, id, empty = "— не вказано —" }: { items: DictionaryItem[]; kind: string; value: number | null; onChange: (v: number | null) => void; id?: string; empty?: string }) {
+export function Choice({ items, kind, value, onChange, id, empty = "не вказано" }: { items: DictionaryItem[]; kind: string; value: number | null; onChange: (v: number | null) => void; id?: string; empty?: string }) {
   return (
     <select id={id} className="input sel" value={value ?? ""} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}>
       <option value="">{empty}</option>

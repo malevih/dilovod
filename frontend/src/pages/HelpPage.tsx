@@ -44,7 +44,7 @@ export default function HelpPage({ part, admin }: { part: "people" | "admin"; ad
       <header className="topbar">
         <div style={{ flex: "1 1 400px" }}>
           {part === "admin" && (
-            <nav aria-label="Навігація" className="no-print" style={{ fontSize: 13, color: "var(--muted)" }}>
+            <nav aria-label="Навігація" className="no-print" style={{ fontSize: "var(--fs-s)", color: "var(--muted)" }}>
               <Link to="/dovidka" style={{ textDecoration: "none" }}>Довідка</Link> / Для адміністратора
             </nav>
           )}

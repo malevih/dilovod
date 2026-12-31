@@ -19,9 +19,9 @@ services:
       - db-data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U dilovod -d dilovod"]
-      interval: 5s
+      interval: 2s  # the start waits for the first answer
       timeout: 3s
-      retries: 20
+      retries: 50
     # no ports: only the API reaches the database, inside the compose network
 
   api:

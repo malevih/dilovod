@@ -18,7 +18,7 @@ export default function SessionsPage({ me }: { me: User }) {
       </header>
       <div className="content">
         <SessionList />
-        <p className="muted" style={{ margin: 0, fontSize: 13 }}>{limitsText(me.role)}</p>
+        <p className="muted" style={{ margin: 0, fontSize: "var(--fs-s)" }}>{limitsText(me.role)}</p>
       </div>
     </>
   );

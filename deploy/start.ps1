@@ -1222,32 +1222,50 @@ function Get-Fingerprint {
     return (($hash | ForEach-Object { $_.ToString('X2') }) -join ':')
 }
 
-$SiteShortcut = 'Діловод.url'
-$OldShortcuts = 'dilovod.url', 'dilovod — панель керування.lnk'  # before 0.8.2, with the icon of ProCheck
+$SiteShortcut = 'Діловод.lnk'
+$PanelShortcut = 'Діловод — панель керування.lnk'
+
+function Get-OurShortcuts([string]$Folder, [switch]$OldOnly) {
+    <# Ours by name. Old: every «dilovod…» (ProCheck's icon; a copy; one a browser made) and «Діловод.url»:
+       Windows reads .url files through the system code page and finds no address under a Cyrillic name #>
+    @(Get-ChildItem -LiteralPath $Folder -File -ErrorAction SilentlyContinue | Where-Object {
+        $_.Name -match '^dilovod( — .*| - .*| \(\d+\))?\.(url|lnk)$' -or $_.Name -eq 'Діловод.url' -or
+        (-not $OldOnly -and ($SiteShortcut, $PanelShortcut) -contains $_.Name)
+    })
+}
 
 function New-Shortcuts([string]$Folder, $Settings) {
-    <# The site and the panel, both with the icon #>
-    $url = Get-PublicUrl $Settings
-    $urlLines = @('[InternetShortcut]', "URL=$url")
-    if (Test-Path $IconFile) { $urlLines += @("IconFile=$IconFile", 'IconIndex=0') }
-    [System.IO.File]::WriteAllLines((Join-Path $Folder $SiteShortcut), $urlLines)
+    <# The site and the panel, both with the icon; the old ones go only when these are there #>
     $shell = New-Object -ComObject WScript.Shell
-    # saved under a Latin name first: on a Windows without the Cyrillic code page Save() refuses this one
-    $latin = Join-Path $Folder 'dilovod-panel.lnk'
-    $lnk = $shell.CreateShortcut($latin)
-    $lnk.TargetPath = Join-Path $Root 'start.cmd'
-    $lnk.WorkingDirectory = $Root
-    $lnk.WindowStyle = 7  # minimized: the cmd window does not flash
-    if (Test-Path $IconFile) { $lnk.IconLocation = "$IconFile,0" }
-    $lnk.Save()
-    Move-Item -LiteralPath $latin -Destination (Join-Path $Folder 'Діловод — панель керування.lnk') -Force
-    foreach ($old in $OldShortcuts) { Remove-Item -LiteralPath (Join-Path $Folder $old) -Force -ErrorAction SilentlyContinue }
+    foreach ($one in @(
+            @{ Name = $SiteShortcut; Target = (Join-Path $env:WINDIR 'explorer.exe'); Arguments = "`"$(Get-PublicUrl $Settings)`""; Style = 1 },
+            @{ Name = $PanelShortcut; Target = (Join-Path $Root 'start.cmd'); Arguments = ''; Style = 7 })) {  # 7, minimized: the cmd window does not flash
+        # saved under a Latin name first: on a Windows without the Cyrillic code page Save() refuses this one
+        $latin = Join-Path $Folder 'dilovod-new.lnk'
+        $lnk = $shell.CreateShortcut($latin)
+        $lnk.TargetPath = $one.Target
+        $lnk.Arguments = $one.Arguments
+        $lnk.WorkingDirectory = $Root
+        $lnk.WindowStyle = $one.Style
+        if (Test-Path $IconFile) { $lnk.IconLocation = "$IconFile,0" }
+        $lnk.Save()
+        Move-Item -LiteralPath $latin -Destination (Join-Path $Folder $one.Name) -Force
+    }
+    foreach ($old in (Get-OurShortcuts $Folder -OldOnly)) {
+        try { Remove-Item -LiteralPath $old.FullName -Force } catch { Write-SetupLog "Старий ярлик не видалено: $($old.FullName): $_" }
+    }
 }
 
-function New-DesktopShortcuts($Settings) {
-    New-Shortcuts ([Environment]::GetFolderPath('Desktop')) $Settings
-    New-Shortcuts $Root $Settings  # the same two in C:\dilovod: start.cmd itself cannot have an icon
+function Update-Shortcuts($Settings, [string[]]$Always, [string[]]$IfThere = @()) {
+    <# Each folder on its own: a failure in one is logged and does not stop the others.
+       $IfThere: only where ours already are — a person may have removed them #>
+    foreach ($folder in @($Always) + @($IfThere) | Where-Object { $_ } | Select-Object -Unique) {
+        if ($Always -notcontains $folder -and -not @(Get-OurShortcuts $folder).Count) { continue }
+        try { New-Shortcuts $folder $Settings; Write-SetupLog "Ярлики оновлено: $folder" } catch { Write-SetupLog "Ярлики, ${folder}: $_" }
+    }
 }
+
+function Get-Desktops { @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('CommonDesktopDirectory')) }
 
 # === the wizard ============================================================================
 
@@ -1560,7 +1578,7 @@ function Show-Wizard {
     $back.Add_Click({ $state.Step -= 1; & $show })
     $next.Add_Click({
         if ($state.Step -eq 5) {
-            if ($shortcut.Checked) { try { New-DesktopShortcuts (Read-Settings) } catch { } }
+            if ($shortcut.Checked) { Update-Shortcuts (Read-Settings) @([Environment]::GetFolderPath('Desktop'), $Root) (Get-Desktops) }
             $state.Finished = $true; $form.Close(); return
         }
         $state.Step += 1; & $show
@@ -1577,6 +1595,8 @@ function Show-Wizard {
 function Show-Panel {
     $settings = Read-Settings
     $installed = $settings['DILOVOD_VERSION']
+    # start.cmd itself cannot have an icon: the folder always has both; older ones or an old address are renewed
+    Update-Shortcuts $settings @($Root) (Get-Desktops)
     $form = New-Object System.Windows.Forms.Form
     $form.Text = 'Діловод — панель керування'
     $form.Size = New-Object System.Drawing.Size(860, 650)
@@ -1585,7 +1605,7 @@ function Show-Panel {
     Set-AppIcon $form
 
     $y = 20
-    $title = New-Label 'dilovod' 24 $y 300 34 $FontTitle; $form.Controls.Add($title)
+    $title = New-Label 'Діловод' 24 $y 300 34 $FontTitle; $form.Controls.Add($title)
     # 430 wide: it ends before the buttons at x 470 and does not cover them
     $stateLabel = New-Label '' 24 ($y + 38) 430 24 $FontBold; $form.Controls.Add($stateLabel)
     $openButton = New-Button 'Відкрити Діловод' 470 ($y + 6) 170 -Primary
@@ -1613,7 +1633,7 @@ function Show-Panel {
     # --- Стан: address and certificate
     $tState.Controls.Add((New-Label 'Адреса для колег' 16 16 600 24 $FontBold))
     $url = Get-PublicUrl $settings; $cert = Get-CertUrl $settings
-    $tState.Controls.Add((New-Label 'dilovod' 16 52 120 24 $Font $Muted))
+    $tState.Controls.Add((New-Label 'Діловод' 16 52 120 24 $Font $Muted))
     [void](New-CopyField $url 140 48 330 $tState)
     $changeAddress = New-Button 'Змінити' 598 45 90; $tState.Controls.Add($changeAddress)
     $changeAddress.Add_Click({
@@ -1945,20 +1965,21 @@ function Show-Panel {
     })
 
     $form.Add_Shown({
-        # shortcuts made by an older version have no icon or an old address: renew them
-        try {
-            New-Shortcuts $Root $settings  # always in the folder
-            $desktop = [Environment]::GetFolderPath('Desktop')
-            if (@(($OldShortcuts + $SiteShortcut) | Where-Object { Test-Path -LiteralPath (Join-Path $desktop $_) }).Count) {
-                New-Shortcuts $desktop $settings
-            }
-        } catch { Write-SetupLog "Ярлики: $_" }
         & $refresh
         if (-not (Find-Docker) -or (Get-DockerState) -ne 'running') {
             $stateLabel.Text = '● Docker Desktop не запущено — відкрийте його і натисніть «Запустити»'; $stateLabel.ForeColor = $Red
         }
         $printLabel.Text = "Відбиток сертифіката (SHA-256):`r`n" + (Get-Fingerprint)
         foreach ($page in $tabs.TabPages) { Update-PageLayout $page }  # after the texts above are in
+        # the program folder is new and the running program is not: said at once, not left to be found on a tab
+        if ($updateButton.Enabled) {
+            $form.Refresh()
+            $text = "Готова нова версія Діловода: $package. Зараз працює $installed.`n`nОновити зараз? Перед цим Діловод збереже копію бази."
+            if ([System.Windows.Forms.MessageBox]::Show($text, 'Діловод', 'YesNo', 'Question') -eq 'Yes') {
+                $tabs.SelectedTab = $tUpdate  # PerformClick works only on a button that is seen
+                $updateButton.PerformClick()
+            }
+        }
     })
     [void]$form.ShowDialog()
 }

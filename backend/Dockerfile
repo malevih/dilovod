@@ -29,7 +29,8 @@ ENV PATH=/app/.venv/bin:$PATH \
     LOG_DIR=/data/logs
 USER dilovod
 EXPOSE 8000
-HEALTHCHECK --interval=30s --timeout=5s --start-period=30s \
+# while it starts it is asked every second: «docker compose up --wait» otherwise waits 30 s for the first answer
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --start-interval=1s \
   CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
 # Migrations first (a no-op when up to date), then the API. Behind Caddy only:
 # the client IP for the audit log comes from X-Forwarded-For.

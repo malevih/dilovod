@@ -1,7 +1,8 @@
 /* Sign-in page (stage1-shell.md, rule 7; login 14 on the design canvas, 30.12): a case on a dark
    desk; its cover swings round behind the sheet, leaving the sign-in. */
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { api, ApiError, type User } from "../api";
+import { shake } from "../components/motion";
 import { ClearButton, Icon, Logo, Spinner } from "../components/ui";
 import { VersionPill } from "../components/Version";
 
@@ -18,8 +19,10 @@ export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }
   const [caps, setCaps] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  // the cover is out of the way at once when someone starts typing: no waiting for the motion
-  const [open, setOpen] = useState(false);
+  const book = useRef<HTMLDivElement>(null);
+  const passwordBox = useRef<HTMLInputElement>(null);
+  // someone starts typing: the cover hurries, no waiting for the motion and no jump
+  const hurry = () => book.current?.getAnimations?.({ subtree: true }).forEach((a) => a.updatePlaybackRate(5));
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -30,6 +33,8 @@ export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Щось пішло не так. Спробуйте ще раз.");
       setBusy(false);
+      if (book.current) shake(book.current);
+      passwordBox.current?.select();
     }
   };
 
@@ -63,7 +68,13 @@ export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }
       <span className="login3-version">
         <VersionPill />
       </span>
-      <div className={open ? "book open" : "book"} onKeyDown={() => setOpen(true)} onPointerDown={() => setOpen(true)}>
+      <div
+        className="book"
+        ref={book}
+        // the browser filling a saved password sends a keydown too, without a key: nobody is typing yet
+        onKeyDown={(e) => e.key && e.key !== "Unidentified" && hurry()}
+        onPointerDown={hurry}
+      >
         <div className="book-spine" aria-hidden="true">
           <i style={{ top: 150 }} />
           <i style={{ top: 440 }} />
@@ -87,6 +98,7 @@ export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }
             Пароль
             <span className="box">
               <input
+                ref={passwordBox}
                 type={show ? "text" : "password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -114,7 +126,7 @@ export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }
             </span>
             <span aria-hidden="true">↵</span>
           </button>
-          <p className="muted" style={{ margin: "auto 0 0", fontSize: 14, lineHeight: 1.5 }}>
+          <p className="muted" style={{ margin: "auto 0 0", fontSize: "var(--fs-s)", lineHeight: 1.5 }}>
             Обліковий запис видає адміністратор. Забули пароль — він скине його.
           </p>
         </form>
@@ -142,7 +154,7 @@ export default function LoginPage({ onLogin }: { onLogin: (user: User) => void }
               <span>Зберігати</span>
               <b>постійно</b>
             </div>
-            <b style={{ marginTop: "auto", fontSize: 22 }}>Діловод</b>
+            <b style={{ marginTop: "auto", fontSize: "var(--fs-l)" }}>Діловод</b>
           </div>
         </div>
       </div>

@@ -248,16 +248,20 @@ function Header({ user, onLogout, onProfile }: { user: User; onLogout: () => voi
               логін {user.login}
             </div>
             <button role="menuitem" onClick={pick(() => setHelp(true))}>
+              <Icon name="help" size={18} />
               Довідка <kbd>F1</kbd>
             </button>
             {/* 30.12: no profile page; changing one's own password stays reachable */}
             <button role="menuitem" onClick={pick(() => setProfile(true))}>
+              <Icon name="user" size={18} />
               Мої дані й пароль
             </button>
             <button role="menuitem" onClick={pick(() => setProposing(true))}>
+              <Icon name="bulb" size={18} />
               Запропонувати зміну
             </button>
             <button role="menuitem" onClick={pick(onLogout)}>
+              <Icon name="logout" size={18} />
               Вийти
             </button>
           </div>
@@ -326,7 +330,7 @@ function SessionExpired({ onLogin }: { onLogin: () => void }) {
         <span className="empty-icon" style={{ width: 56, height: 56, background: "var(--blue-bg)", color: "var(--blue)" }}>
           <Icon name="lock" size={28} />
         </span>
-        <h2 id="se-title" style={{ fontSize: 20 }}>
+        <h2 id="se-title" style={{ fontSize: "var(--fs-m)" }}>
           Сеанс завершено
         </h2>
         <p id="se-text" style={{ margin: 0, color: "var(--muted)" }}>
