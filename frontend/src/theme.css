@@ -51,9 +51,9 @@
   --fs-m: 19px;
   --fs-l: 24px;
   --fs-xl: 36px;
-  --regular: 450; /* 400 is thin: letters fade on some screens */
+  --regular: 430; /* 400 is thin: letters fade on some screens */
 
-  --font: "IBM Plex Sans Variable", "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font: "Inter Variable", "Segoe UI", system-ui, sans-serif;
   --mono: "IBM Plex Mono", Consolas, ui-monospace, monospace;
 
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
