@@ -1,6 +1,7 @@
 /* Checks of docs/contracts/stage1-shell.md: one test per rule that can break in code. */
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import LoginPage from "../pages/LoginPage";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { maskDmy, pageWindow, parseDmy } from "../lib";
@@ -341,4 +342,16 @@ describe("pages: at most seven buttons, the current always among them", () => {
     render(table());
     expect(screen.getByText("1–50 з 134")).toBeTruthy();
   });
+});
+
+it("login: a password filled by the browser does not hurry the cover, a key does (0.9.1)", async () => {
+  render(<LoginPage onLogin={() => undefined} />);
+  const rates: number[] = [];
+  const book = document.querySelector(".book") as HTMLElement;
+  book.getAnimations = () => [{ updatePlaybackRate: (r: number) => rates.push(r) }] as unknown as Animation[];
+  fireEvent.keyDown(screen.getByLabelText("Логін"), { key: "Unidentified" });
+  fireEvent.keyDown(screen.getByLabelText("Логін"), {});
+  expect(rates).toEqual([]);
+  fireEvent.keyDown(screen.getByLabelText("Логін"), { key: "a" });
+  expect(rates).toEqual([5]);
 });

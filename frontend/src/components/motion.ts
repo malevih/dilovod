@@ -7,6 +7,9 @@ export function animate(el: Element, frames: Keyframe[], duration: number): Anim
   return el.animate(frames, { duration, easing: EASE, fill: "backwards" });
 }
 
+/** «No»: a wrong password, a form with something missing. */
+export const shake = (el: Element) => animate(el, [0, -9, 8, -6, 4, -2, 0].map((x) => ({ transform: `translateX(${x}px)` })), 420);
+
 /** The row, tile or button pressed last: a window grows out of it. */
 let pressed: { el: Element; rect: DOMRect; at: number } | null = null;
 const press = (target: EventTarget | null) => {

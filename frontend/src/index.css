@@ -466,13 +466,11 @@ input::placeholder { color: var(--ink-3); opacity: 1; }
 .book-front b.title { font-size: 42px; font-weight: 700; line-height: 1.1; letter-spacing: -0.01em; }
 .book-back { transform: rotateY(180deg); background: var(--hover); }
 @keyframes cover-round { from { transform: rotateY(0) translateZ(1px); } to { transform: rotateY(-360deg) translateZ(-2px); } }
-.book.open .book-cover { animation: none; transform: rotateY(-360deg) translateZ(-2px); }
 .book-page > * { animation: rise 420ms var(--ease) backwards; }
 .book-page > :nth-child(1) { animation-delay: 1300ms; }
 .book-page > :nth-child(2) { animation-delay: 1380ms; }
 .book-page > :nth-child(3) { animation-delay: 1460ms; }
 .book-page > :nth-child(n + 4) { animation-delay: 1540ms; }
-.book.open .book-page > * { animation: none; }
 .book-line { display: flex; align-items: baseline; gap: 12px; border-bottom: 1px solid var(--ink); padding: 6px 0; font-size: 15px; color: var(--ink-2); }
 .book-line b { font-size: 17px; color: var(--ink); font-weight: 600; }
 .book .box { height: 50px; }

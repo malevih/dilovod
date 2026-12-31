@@ -8,6 +8,7 @@ import { Over } from "../../components/Over";
 import { docColumns, rowClass, useOpenDoc } from "../../components/doc";
 import { DateField, Field, TextField } from "../../components/form";
 import { useAction, useForm, useOffice } from "../../components/hooks";
+import { shake } from "../../components/motion";
 import { PeoplePicker } from "../../components/PeoplePicker";
 import { useUndo } from "../../components/Undo";
 import { Loading, Pager, SearchBox, Strip } from "../../components/ui";
@@ -128,6 +129,7 @@ function Register({ people, items, onRegistered }: Lists & { onRegistered: (d: D
     e.preventDefault();
     if (!v.number.trim() || !v.date || !v.deadline || v.deadline < from || !v.to.length) {
       setTried(true);
+      shake(document.querySelector(".register .big")!);
       return;
     }
     void run(async () => {
