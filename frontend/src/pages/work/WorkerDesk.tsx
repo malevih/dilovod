@@ -61,6 +61,14 @@ export default function WorkerDesk({ user }: { user: User }) {
 
   const text = q.trim().toLowerCase();
   const rows = tab === "closed" ? (closed.data?.rows ?? []) : (docs ?? []).filter((d) => TEST[tab](d) && `${d.number} ${d.summary}`.toLowerCase().includes(text)).sort(ORDERS[order]);
+  // the search or another tab may leave the open document out of the list: the card says so
+  const shown = card.doc;
+  const outside = shown !== null && !rows.some((d) => d.id === shown.id);
+  const find = () => {
+    const its: Tab = shown?.state === "closed" ? "closed" : shown?.state === "review" ? "review" : "do";
+    setTab(its);
+    setQ(its === "closed" ? (shown?.number ?? "") : ""); // the closed ones come by pages: by its number it is on the first
+  };
   const n = (t: Exclude<Tab, "closed">) => (docs ?? []).filter(TEST[t]).length;
   return (
     <Page
@@ -127,6 +135,7 @@ export default function WorkerDesk({ user }: { user: User }) {
               people={people}
               items={items}
               onDirty={card.setDirty}
+              onFind={outside ? find : undefined}
               onChanged={(d) => {
                 refresh(d);
                 void load();

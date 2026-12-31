@@ -6,9 +6,9 @@ import { api, documentsFile, type Doc, type DocFilter, type DocPage, type DocTab
 import { ListTable, NothingFound, useList, type Column } from "../../components/DataTable";
 import { DocCard, OVERSEER, Problem } from "../../components/DocCard";
 import { docColumns, Due, rowClass, useOpenDoc } from "../../components/doc";
-import { useFresh, useOffice } from "../../components/hooks";
+import { useFresh, useNewest, useOffice } from "../../components/hooks";
 import { Loading, Pager, SearchBox, Seg, Strip, Urgent } from "../../components/ui";
-import { docNo, holder, message, periodOf, todayIso } from "../../lib";
+import { docNo, holder, periodOf, todayIso } from "../../lib";
 import { NewPrepared } from "./NewPrepared";
 import { Page } from "./Page";
 import { usePagedDocs } from "./usePagedDocs";
@@ -86,10 +86,6 @@ export default function Registry({ user }: { user: User }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wanted]);
 
-  const show = (d: Doc) => {
-    if (view !== "list") put({ view: "" });
-    void card.open(d);
-  };
   const rows = list.data?.rows ?? [];
   const at = rows.findIndex((d) => d.id === card.doc?.id);
   const small = card.doc !== null && view === "list";
@@ -104,6 +100,22 @@ export default function Registry({ user }: { user: User }) {
     ...(small ? [] : [{ key: "case", label: "Справа", width: 110, sort: true as const, render: (d: Doc) => d.filing?.case_number ?? <span className="muted">—</span> }]),
     server(docColumns.state),
   ];
+  const beside = card.doc && (
+    <DocCard
+      doc={card.doc}
+      user={user}
+      people={people}
+      items={items}
+      onClose={card.close}
+      onDirty={card.setDirty}
+      onChanged={(d) => {
+        card.refresh(d);
+        void list.load();
+        setStamp((n) => n + 1);
+      }}
+      place={view === "list" ? { at, of: rows.length, go: (step) => card.open(rows[at + step]) } : undefined}
+    />
+  );
   return (
     <Page
       title="Реєстр"
@@ -111,9 +123,8 @@ export default function Registry({ user }: { user: User }) {
         <Seg
           label="Вигляд"
           value={view}
-          onChange={(v) => {
-            void card.close();
-            put({ view: v === "list" ? "" : v });
+          onChange={async (v) => {
+            if (await card.close()) put({ view: v === "list" ? "" : v });
           }}
           options={(chief ? (["list", "board", "people"] as const) : (["list", "board"] as const)).map((v) => ({ value: v, label: <ViewIcon v={v} />, title: { list: "Список", board: "Дошка", people: "Люди" }[v] }))}
         />
@@ -161,7 +172,13 @@ export default function Registry({ user }: { user: User }) {
     >
       <Problem text={failed || list.failed} />
       {view === "people" && <People q={q} period={period} onPick={(id) => (setQ(""), put({ view: "", who: String(id), tab: "" }))} />}
-      {view === "board" && <Board key={stamp} base={base} prepared={kind === "prepared"} onOpen={show} onAll={(t) => put({ view: "", tab: t })} />}
+      {view === "board" && <Board stamp={stamp} base={base} onOpen={card.open} onAll={(t) => put(t === "prepared" ? { view: "", kind: t, tab: "" } : { view: "", tab: t })} />}
+      {view === "board" && beside && (
+        <div className="over">
+          <div className="over-bg" onClick={card.close} aria-hidden="true" />
+          {beside}
+        </div>
+      )}
       {view === "list" && (
         <div className="beside">
           <div className="beside-list">
@@ -192,22 +209,7 @@ export default function Registry({ user }: { user: User }) {
               </>
             )}
           </div>
-          {card.doc && (
-            <DocCard
-              doc={card.doc}
-              user={user}
-              people={people}
-              items={items}
-              onClose={card.close}
-              onDirty={card.setDirty}
-              onChanged={(d) => {
-                card.refresh(d);
-                void list.load();
-                setStamp((n) => n + 1);
-              }}
-              place={{ at, of: rows.length, go: (step) => card.open(rows[at + step]) }}
-            />
-          )}
+          {beside}
         </div>
       )}
       {adding && (
@@ -228,27 +230,31 @@ export default function Registry({ user }: { user: User }) {
   );
 }
 
+const PREPARED: (typeof STATES)[number] = ["prepared", "Підготовлено", "made"];
 const ON_BOARD = 12; // per column; «Показати всі» opens the list on that tab
 
-function Board({ base, prepared, onOpen, onAll }: { base: DocFilter; prepared: boolean; onOpen: (d: Doc) => void; onAll: (t: DocTab) => void }) {
+function Board({ base, stamp, onOpen, onAll }: { base: DocFilter; /** another one: something was changed in the card */ stamp: number; onOpen: (d: Doc) => void; onAll: (t: DocTab) => void }) {
   const [pages, setPages] = useState<[DocTab, string, string, DocPage][] | null>(null);
   const [failed, setFailed] = useState("");
-  const key = JSON.stringify([base, prepared]);
+  const newest = useNewest();
+  const key = JSON.stringify(base);
   const load = useCallback(async () => {
-    const [filter, made] = JSON.parse(key) as [DocFilter, boolean];
-    const columns = made ? ([["prepared", "Підготовлено", "made"]] as typeof STATES) : [STATES[0], STATES[2], STATES[1], STATES[3], STATES[4]];
-    try {
-      const found = await Promise.all(columns.map(([tab]) => api.documents({ ...filter, tab, sort: tab === "closed" || made ? "date" : "state", desc: tab === "closed" || made }, 0, ON_BOARD)));
-      setPages(columns.map(([tab, label, look], i) => [tab, label, look, found[i]]));
-      setFailed("");
-    } catch (e) {
-      setFailed(message(e));
-    }
-  }, [key]);
+    const filter = JSON.parse(key) as DocFilter;
+    const columns = [...(filter.kind === "prepared" ? [] : [STATES[0], STATES[2], STATES[1], STATES[3], STATES[4]]), ...(filter.kind === "incoming" ? [] : [PREPARED])];
+    const byDate = (tab: DocTab) => tab === "closed" || tab === "prepared";
+    await newest(
+      Promise.all(columns.map(([tab]) => api.documents({ ...filter, tab, sort: byDate(tab) ? "date" : "state", desc: byDate(tab) }, 0, ON_BOARD))),
+      (found) => {
+        setPages(columns.map(([tab, label, look], i) => [tab, label, look, found[i]]));
+        setFailed("");
+      },
+      setFailed,
+    );
+  }, [key, newest]);
   useEffect(() => {
     const t = setTimeout(load, 200);
     return () => clearTimeout(t);
-  }, [load]);
+  }, [load, stamp]);
   useFresh(load, false);
   if (!pages) return failed ? <Problem text={failed} /> : <Loading />;
   return (
@@ -316,7 +322,8 @@ const nobody: Load[] = [];
 function People({ q, period: { start, end }, onPick }: { q: string; period: { start?: string; end?: string }; onPick: (id: number) => void }) {
   const [loads, setLoads] = useState<Load[] | null>(null);
   const [failed, setFailed] = useState("");
-  const load = useCallback(() => api.workload(start, end).then((l) => (setLoads(l), setFailed("")), (e) => setFailed(message(e))), [start, end]);
+  const newest = useNewest();
+  const load = useCallback(() => newest(api.workload(start, end), (l) => (setLoads(l), setFailed("")), setFailed), [start, end, newest]);
   useEffect(() => void load(), [load]);
   useFresh(load, false);
   const found = (loads ?? nobody).filter((x) => x.person.name.toLowerCase().includes(q.trim().toLowerCase()));

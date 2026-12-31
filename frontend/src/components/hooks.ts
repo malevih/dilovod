@@ -104,6 +104,21 @@ export function useFresh(load: () => unknown, now = true) {
   useLive((e) => e.action === "notified", () => void latest.current());
 }
 
+/** Only the newest question counts: an answer (or a failure) that comes after a newer question was
+ *  asked is thrown away. */
+export function useNewest() {
+  const newest = useRef(0);
+  return useCallback(async <T>(ask: Promise<T>, then: (answer: T) => void, failed: (text: string) => void) => {
+    const mine = ++newest.current;
+    try {
+      const answer = await ask;
+      if (mine === newest.current) then(answer);
+    } catch (e) {
+      if (mine === newest.current) failed(message(e));
+    }
+  }, []);
+}
+
 /** Whom and what one can pick; empty until loaded. */
 export function useOffice() {
   const [office, setOffice] = useState<{ people: PersonPick[]; items: DictionaryItem[] }>({ people: [], items: [] });

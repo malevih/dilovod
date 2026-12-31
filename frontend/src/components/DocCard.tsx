@@ -50,6 +50,7 @@ export function DocCard({
   onClose,
   onDirty,
   place,
+  onFind,
   wide = false,
 }: {
   doc: Doc;
@@ -62,6 +63,8 @@ export function DocCard({
   onDirty?: (dirty: boolean) => void;
   /** where it stands in the list, to go to the neighbours */
   place?: { at: number; of: number; go: (step: number) => void };
+  /** set when the list beside does not have this document now: shows it there */
+  onFind?: () => void;
   /** the виконавець's desk: the card is the page's main part */
   wide?: boolean;
 }) {
@@ -115,6 +118,14 @@ export function DocCard({
             <Icon name="x" size={16} />
           </button>
         </header>
+      )}
+      {onFind && (
+        <div className="off-list" role="status">
+          Цього документа немає в списку
+          <button type="button" className="btn2" onClick={onFind}>
+            Показати в списку
+          </button>
+        </div>
       )}
       <div className="doc-body" key={doc.id}>
         <div className="doc-title">
@@ -443,6 +454,7 @@ function WorkPart({ doc, user, people, items, busy, act, flush, onSaved }: Part 
         </span>
         <Problem text={auto.error} />
         <span className="spacer" />
+        {!prepared && <span className="muted">{afterDone(doc, people)}</span>}
         {!prepared && (
           <button
             type="button"
@@ -467,6 +479,14 @@ const Block = ({ n, title, children }: { n: number; title: string; children: Rea
     <div>{children}</div>
   </section>
 );
+
+/** Where «Виконано» sends it: as ``complete`` and ``_ring`` on the server. */
+function afterDone(d: Doc, people: PersonPick[]) {
+  const lead = d.addressees.some((p) => p.id === d.chief?.id) ? d.chief : null;
+  if (lead && lead.id === d.executor?.id) return "Закриється одразу";
+  if (lead) return `Перевірить ${lead.name}`;
+  return d.addressees.some((a) => people.find((p) => p.id === a.id)?.role === "chief") ? "Перевірить начальник" : "Перевірить суперначальник";
+}
 
 /** «Створено документ»: which one — from one's own, or a new one here. */
 function LinkPart({ doc, people, value, busy, act, onPick }: { doc: Doc; people: PersonPick[]; value: number | null; busy: boolean; act: Act; onPick: (id: number | null) => void }) {

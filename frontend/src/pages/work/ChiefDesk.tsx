@@ -66,7 +66,7 @@ export default function ChiefDesk({ user }: { user: User }) {
               onChange={(t) => (setTab(t), list.resetPage())}
               tabs={[
                 { id: "", label: "Усе", n: mine.length },
-                { id: "wait", label: "Розписати", n: n("wait") },
+                { id: "wait", label: "Призначити", n: n("wait") },
                 { id: "review", label: "Перевірити", n: n("review") },
                 { id: "own", label: "Виконати самому", n: n("own") },
                 { id: "late", label: "Прострочено", n: n("late"), late: true },

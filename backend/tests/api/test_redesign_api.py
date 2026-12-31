@@ -225,3 +225,19 @@ def test_15_an_undone_action_takes_its_line_back(office: Office) -> None:
     assert after["executor"] is None
     assert _titles(office, "koval") == []
     assert _titles(office, "melnyk") == ["Новий документ на розпис"]
+
+
+def test_2_the_bell_of_the_former_executor_forgets_the_document(office: Office) -> None:
+    doc = _register(office, "melnyk", summary="Не для чужих")
+    url = f"/api/documents/{doc}"
+    office.ok("melnyk", "post", f"{url}/assign", executor_id=office.ids["koval"])
+    read = office.ok("koval", "get", "/api/notifications")["lines"][0]["id"]
+    office.ok("koval", "post", "/api/notifications/read", id=read)
+    office.ok("koval", "post", f"{url}/complete")
+    office.ok("melnyk", "post", f"{url}/return", text="секрет")  # one read line, one unread
+    office.ok("melnyk", "post", f"{url}/reassign", executor_id=office.ids["tkach"])
+    assert office.ok("koval", "get", "/api/notifications") == {"unread": 0, "lines": []}
+    assert office.ok("tkach", "get", "/api/notifications")["unread"] == 1
+    # given back: his lines are his again, and one more
+    office.ok("melnyk", "post", f"{url}/reassign", executor_id=office.ids["koval"])
+    assert office.ok("koval", "get", "/api/notifications")["unread"] == 2

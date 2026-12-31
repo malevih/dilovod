@@ -5,9 +5,9 @@ import { api, type Doc, type User } from "../../api";
 import { ListTable, NothingFound, useList } from "../../components/DataTable";
 import { DocCard, Problem } from "../../components/DocCard";
 import { docColumns, docText, rowClass, useOpenDoc } from "../../components/doc";
-import { useFresh, useOffice } from "../../components/hooks";
+import { useFresh, useNewest, useOffice } from "../../components/hooks";
 import { Icon, Left, Right, SearchBox, Seg } from "../../components/ui";
-import { addDays, dateOf, docNo, documentsCount, dueOf, isoOf, longDay, look, lookOrder, message, todayIso, type Look } from "../../lib";
+import { addDays, dateOf, docNo, documentsCount, dueOf, isoOf, longDay, look, lookOrder, todayIso, type Look } from "../../lib";
 import { Page } from "./Page";
 
 type View = "month" | "week" | "day";
@@ -65,7 +65,8 @@ export default function CalendarPage({ user }: { user: User }) {
   const range = useMemo(() => rangeOf(view, at), [view, at]);
   const start = range[0];
   const end = range[range.length - 1];
-  const load = useCallback(() => api.calendar(start, end).then((d) => (setDocs(d), setFailed("")), (e) => setFailed(message(e))), [start, end]);
+  const newest = useNewest();
+  const load = useCallback(() => newest(api.calendar(start, end), (d) => (setDocs(d), setFailed("")), setFailed), [start, end, newest]);
   useEffect(() => void load(), [load]);
   useFresh(load, false);
 
@@ -240,8 +241,8 @@ export default function CalendarPage({ user }: { user: User }) {
 }
 
 function Day({ iso, docs, opened, onOpen, onClose }: { iso: string; docs: Doc[]; opened: number | null; onOpen: (d: Doc) => void; onClose?: () => void }) {
-  const [state, setState] = useState<Look | "">("");
-  const rows = useMemo(() => (state ? docs.filter((d) => look(d).kind === state) : docs), [docs, state]);
+  const [state, setState] = useState<Look | "urgent" | "">("");
+  const rows = useMemo(() => (state === "urgent" ? docs.filter((d) => d.urgent && d.state !== "closed") : state ? docs.filter((d) => look(d).kind === state) : docs), [docs, state]);
   const list = useList(rows, columns, { key: "state", dir: 1 }, docText);
   return (
     <section className={onClose ? "card fill day under" : "card fill day"} aria-label={`Строки на ${longDay(iso)}`}>
@@ -254,11 +255,12 @@ function Day({ iso, docs, opened, onOpen, onClose }: { iso: string; docs: Doc[];
           aria-label="Стан"
           value={state}
           onChange={(e) => {
-            setState(e.target.value as Look | "");
+            setState(e.target.value as Look | "urgent" | "");
             list.resetPage();
           }}
         >
           <option value="">Усі стани</option>
+          <option value="urgent">Термінові</option>
           <option value="wait">Без виконавця</option>
           <option value="late">Прострочено</option>
           <option value="work">В роботі</option>
