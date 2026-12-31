@@ -6,7 +6,7 @@ import { api, type DictionaryItem, type Doc, type DocFields, type HistoryLine, t
 import { daysLeft, dmy, docNo, dueOf, holder, message, todayIso, when } from "../lib";
 import { Edited } from "./doc";
 import { DateField, Field, NumberField, TextField } from "./form";
-import { SESSION_BACK, useAction, useAutosave, useForm } from "./hooks";
+import { useAction, useAutosave, useForm } from "./hooks";
 import { PeoplePicker } from "./PeoplePicker";
 import { useUndo } from "./Undo";
 import { Icon, Left, Right, SearchBox, Urgent } from "./ui";
@@ -397,13 +397,6 @@ function WorkPart({ doc, user, people, items, busy, act, flush, onSaved }: Part 
   );
   const leave = () => auto.unsaved && void finished(auto.commit());
   flush.current = () => auto.commit();
-  const again = useRef(leave);
-  again.current = leave;
-  useEffect(() => {
-    const back = () => again.current();
-    window.addEventListener(SESSION_BACK, back);
-    return () => window.removeEventListener(SESSION_BACK, back);
-  }, []);
   const pick = <K extends keyof Work>(key: K, value: Work[K]) => {
     form.set(key, value);
     void finished(auto.commit({ ...v, [key]: value })); // a list or a date is left the moment it is picked

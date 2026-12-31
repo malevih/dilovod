@@ -1,9 +1,10 @@
 /* The app shell: login gate, the header, routes to every page, live updates. */
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { api, type User } from "./api";
 import { Icon, Loading, Logo } from "./components/ui";
 import { AppFooter } from "./components/Version";
+import { ConfirmProvider } from "./components/Confirm";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { LiveProvider } from "./components/LiveProvider";
 import { useAttention } from "./menuNumbers";
@@ -23,10 +24,7 @@ import { Bell } from "./components/Bell";
 import { Finder } from "./components/Finder";
 import { ShowDocProvider } from "./components/ShowDoc";
 import { HelpDrawer } from "./components/HelpDrawer";
-import { MAIN_LABEL, message } from "./lib";
-import { Field } from "./components/form";
-import { SESSION_BACK } from "./components/hooks";
-import { shake } from "./components/motion";
+import { MAIN_LABEL } from "./lib";
 import StatsPage from "./pages/StatsPage";
 import ReconcilePage from "./pages/ReconcilePage";
 import { UndoProvider } from "./components/Undo";
@@ -36,54 +34,33 @@ import ProposalsPage from "./pages/ProposalsPage";
 import SessionsPage from "./pages/SessionsPage";
 import UsersPage from "./pages/UsersPage";
 
-const RETURN_TO = "dilovod.return-to";
-
 export default function App() {
   // undefined: still asking the server; null: not logged in
   const [user, setUser] = useState<User | null | undefined>(undefined);
-  const [expired, setExpired] = useState(false);
   const location = useLocation();
-  const navigate = useNavigate();
 
   useEffect(() => {
     api.me().then(setUser, () => setUser(null));
-    const onExpired = () => setExpired(true);
+    const onExpired = () => setUser(null);
     window.addEventListener("dilovod:session-expired", onExpired);
     return () => window.removeEventListener("dilovod:session-expired", onExpired);
   }, []);
 
   if (user === undefined) return <Loading />;
 
+  // no session: only /login, whatever the address; after the sign-in always the desk, never the
+  // page one was on (first-trial.md, rule 15)
   if (user === null) {
     return (
-      <LoginPage
-        onLogin={(u) => {
-          setUser(u);
-          // after «Сеанс завершено» back to that page; otherwise stay on the address typed
-          let back: string | null = null;
-          try {
-            back = sessionStorage.getItem(RETURN_TO);
-            sessionStorage.removeItem(RETURN_TO);
-          } catch {
-            // private mode: nothing remembered
-          }
-          if (back) navigate(back, { replace: true });
-        }}
-      />
+      <Routes>
+        <Route path="/login" element={<LoginPage onLogin={setUser} />} />
+        <Route path="*" element={<Navigate to="/login" replace />} />
+      </Routes>
     );
   }
 
-  const loginAgain = () => {
-    try {
-      sessionStorage.setItem(RETURN_TO, location.pathname + location.search);
-    } catch {
-      // nothing to remember
-    }
-    setExpired(false);
-    setUser(null);
-  };
-
   return (
+    <ConfirmProvider>
     <LiveProvider>
     <UndoProvider>
     <ShowDocProvider user={user}>
@@ -93,7 +70,6 @@ export default function App() {
         onProfile={() => api.me().then(setUser, () => undefined)}
         onLogout={async () => {
           await api.logout().catch(() => undefined);
-          navigate("/", { replace: true }); // the next sign-in starts on the home page, not on the last page
           setUser(null);
         }}
       />
@@ -127,21 +103,11 @@ export default function App() {
         </ErrorBoundary>
         <AppFooter />
       </main>
-      {expired && (
-        <SessionExpired
-          user={user}
-          onOther={loginAgain}
-          onBack={(u) => {
-            setUser(u);
-            setExpired(false);
-            window.dispatchEvent(new Event(SESSION_BACK)); // a form tries its unsaved fields again
-          }}
-        />
-      )}
     </div>
     </ShowDocProvider>
     </UndoProvider>
     </LiveProvider>
+    </ConfirmProvider>
   );
 }
 
@@ -324,57 +290,4 @@ function FocusOnRoute() {
     return () => window.clearTimeout(timer);
   }, [pathname]);
   return null;
-}
-
-function SessionExpired({ user, onBack, onOther }: { user: User; onBack: (u: User) => void; onOther: () => void }) {
-  // the password here, over the page: what was typed under it stays and is saved (first-trial.md, rule 15)
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const box = useRef<HTMLFormElement>(null);
-  const input = useRef<HTMLInputElement>(null);
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      onBack(await api.login(user.login, password));
-    } catch (err) {
-      setError(message(err));
-      setBusy(false);
-      if (box.current) shake(box.current);
-      input.current?.select();
-    }
-  };
-  return (
-    <div className="overlay" style={{ backdropFilter: "blur(3px)" }}>
-      <div className="overlay-bg" aria-hidden="true" />
-      <form
-        className="dialog session-over"
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="se-title"
-        aria-describedby="se-text"
-        ref={box}
-        onSubmit={submit}
-      >
-        <span className="empty-icon">
-          <Icon name="lock" size={28} />
-        </span>
-        <h2 id="se-title">Сеанс завершено</h2>
-        <p id="se-text">Уведіть пароль, щоб продовжити. Усе вписане на сторінці лишилося.</p>
-        {/* for the browser's password manager: whose password it is */}
-        <input type="text" name="username" autoComplete="username" value={user.login} readOnly hidden />
-        <Field label={`Пароль, ${user.name}`} htmlFor="se-password" error={error}>
-          <input ref={input} id="se-password" className="input" type="password" autoComplete="current-password" autoFocus required value={password} onChange={(e) => setPassword(e.target.value)} />
-        </Field>
-        <button className="btn1" disabled={busy} aria-busy={busy}>
-          Увійти
-        </button>
-        <button type="button" className="linkish" onClick={onOther}>
-          Увійти іншим користувачем
-        </button>
-      </form>
-    </div>
-  );
 }

@@ -25,7 +25,6 @@ SESSION_ENDED = "session_ended"  # to one tab only: its session is over, show th
 QUIET = frozenset(
     {
         AuditAction.LOGIN_OK,
-        AuditAction.LOGOUT,
         AuditAction.PASSWORD_CHANGED,
         AuditAction.ERRORS_SEEN,
         AuditAction.FAILED_LOGINS_SEEN,
@@ -38,6 +37,7 @@ ADMIN_ONLY = frozenset(
     {
         AuditAction.LOGIN_FAILED,
         AuditAction.LOGIN_LOCKED,
+        AuditAction.LOGOUT,
         AuditAction.USER_CREATED,
         AuditAction.USER_CHANGED,
         AuditAction.USER_BLOCKED,
@@ -72,6 +72,7 @@ ADMIN_ONLY = frozenset(
 # «Завершити», blocking or a new role must reach the closed tab in a second (1.6.2).
 ACCOUNT_CHANGES = frozenset(
     {
+        AuditAction.LOGOUT,  # the other tabs of that browser
         AuditAction.SESSION_CLOSED,
         AuditAction.SESSION_IP_CHANGED,  # strict mode (ADR-0036) ends the session
         AuditAction.USER_BLOCKED,
