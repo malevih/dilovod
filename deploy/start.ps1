@@ -773,6 +773,12 @@ function Save-DbDump([string]$Path) {
     return $null
 }
 
+# Runs inside the db container. The dump becomes SQL first (a broken dump changes nothing), then one
+# transaction drops the schema and loads it: tables that a newer version added go too. Before 0.8.1
+# `pg_restore --clean` left them, and the restore failed on their keys.
+# backend/tests/migrations/test_restore_script.py runs this very line.
+$RestoreScript = 'pg_restore --no-owner -f /tmp/dilovod-restore.sql /tmp/dilovod-restore.dump && { echo ''DROP SCHEMA public CASCADE; CREATE SCHEMA public;''; cat /tmp/dilovod-restore.sql; } | psql -U dilovod -d dilovod -q -v ON_ERROR_STOP=1 --single-transaction; s=$?; rm -f /tmp/dilovod-restore.sql /tmp/dilovod-restore.dump; exit $s'
+
 function Restore-DbDump([string]$Path) {
     <# The whole database back to the dump. api and web are stopped first, so nobody writes
        meanwhile; one transaction: a failed restore leaves the database as it was. #>
@@ -782,9 +788,8 @@ function Restore-DbDump([string]$Path) {
     $tmp = '/tmp/dilovod-restore.dump'
     $r = Invoke-Compose -Arguments @('cp', $Path, "db:$tmp") -TimeoutSec 900
     if ($r.Code -ne 0) { return "docker compose cp:`n$($r.Text)" }
-    $r = Invoke-Compose -Arguments @('exec', '-T', 'db', 'pg_restore', '-U', 'dilovod', '-d', 'dilovod', '--clean', '--if-exists', '--no-owner', '--single-transaction', '--exit-on-error', $tmp) -TimeoutSec 1800
-    [void](Invoke-Compose -Arguments @('exec', '-T', 'db', 'rm', '-f', $tmp))
-    if ($r.Code -ne 0) { return "pg_restore:`n$($r.Text)" }
+    $r = Invoke-Compose -Arguments @('exec', '-T', 'db', 'sh', '-c', $RestoreScript) -TimeoutSec 1800
+    if ($r.Code -ne 0) { return "Відновлення бази:`n$($r.Text)" }
     return $null
 }
 
@@ -801,6 +806,14 @@ function Restore-Storage([string]$Folder) {
     $r = Invoke-Compose -Arguments @('run', '--rm', '--no-deps', '--user', 'root', '-v', $from, '--entrypoint', 'sh', 'api', '-c', $script) -TimeoutSec 3600
     if ($r.Code -ne 0) { return "Документи (storage):`n$($r.Text)" }
     return $null
+}
+
+function Restore-Certificate([string]$Folder) {
+    <# Caddy's root certificate back from a copy: on another machine every colleague's browser would
+       otherwise warn until the new root is installed on each PC. Not fatal: the data is back already. #>
+    if (-not (Test-Path -LiteralPath $Folder) -or -not (Get-ChildItem -LiteralPath $Folder -Force | Select-Object -First 1)) { return }
+    $r = Invoke-Compose -Arguments @('cp', (Join-Path $Folder '.'), 'web:/data') -TimeoutSec 300
+    if ($r.Code -eq 0) { Write-SetupLog 'Сертифікат повернуто з копії.' } else { Write-SetupLog "Сертифікат з копії не повернуто:`n$($r.Text)" }
 }
 
 function Save-Copy($Status, [switch]$NoPrune, [string]$Kind = 'copy') {
@@ -1084,7 +1097,7 @@ function Restore-FromBackup($Point, $Progress) {
     <# «Відновити з копії». First a copy of the current state (so this can be undone), then the
        database, and for a manual copy the documents too; then dilovod starts again. The program
        version stays as it is: a dump from an older version is brought up to date at start.
-       Certificate and .env are not touched. Returns $null or the error text. #>
+       The certificate comes back with a full copy; .env is not touched. Returns $null or the error text. #>
     Write-SetupLog "Відновлення з копії: $($Point.Path)"
     Step-Progress $Progress 0 'Щоб це можна було скасувати.'
     $safety = Save-Copy $Progress.Detail -NoPrune
@@ -1097,6 +1110,7 @@ function Restore-FromBackup($Point, $Progress) {
     if (-not $err -and $Point.Kind -eq 'copy') {
         Step-Progress $Progress 2 'Документи з копії замість поточних.'
         $err = Restore-Storage (Join-Path $Point.Path 'storage')
+        if (-not $err) { Restore-Certificate (Join-Path $Point.Path 'caddy-data') }
     }
     Step-Progress $Progress 3 'До 2 хвилин.'
     $startErr = Start-Dilovod  # also after a failure: dilovod must not stay stopped
