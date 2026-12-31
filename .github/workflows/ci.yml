@@ -192,13 +192,3 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   # Server scripts (panel) and Docker images + browser tests come back with stage 7 of PLAN.md.
-
-  installer-windows:
-    name: Installer (shortcuts on Windows)
-    runs-on: windows-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - name: Shortcuts (Windows PowerShell 5.1)
-        shell: powershell
-        run: ./deploy/tests/shortcuts.windows.ps1

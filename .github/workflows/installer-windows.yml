@@ -1,0 +1,19 @@
+# The shortcuts exist only on Windows, whose minutes cost double: only when the installer changes.
+name: Installer on Windows
+
+on:
+  pull_request:
+    paths: ["deploy/start.ps1", "deploy/tests/shortcuts.windows.ps1"]
+
+permissions:
+  contents: read
+
+jobs:
+  shortcuts:
+    name: Shortcuts (Windows PowerShell 5.1)
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - shell: powershell
+        run: ./deploy/tests/shortcuts.windows.ps1
