@@ -138,6 +138,18 @@ class Documents:
             raise
         return _document(row)
 
+    def same_number(self, document: Document) -> Document | None:
+        """The incoming with this № in the journal of the same year. The lock holds till the end of
+        the transaction: of two registered at once the second waits and finds the first."""
+        self.session.execute(select(func.pg_advisory_xact_lock(func.hashtext("incoming number"))))
+        row = self.session.scalar(
+            _documents()
+            .where(_INCOMING, func.lower(DocumentRow.number) == document.number.lower())
+            .where(func.extract("year", DocumentRow.doc_date) == document.doc_date.year)
+            .limit(1)
+        )
+        return _document(row) if row else None
+
     def save(self, document: Document) -> Document:
         """What the actions change; the registration fields and the розпис are not among it.
         Comes back as the database has it."""

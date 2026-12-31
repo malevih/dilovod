@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
 import { Link, Route, RouterProvider, Routes, createMemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { api, type BellLine, type CaseCard, type Doc, type DocPage, type User } from "../api";
+import { api, ApiError, type BellLine, type CaseCard, type Doc, type DocPage, type User } from "../api";
 import CalendarPage from "../pages/work/CalendarPage";
 import CasesPage from "../pages/work/CasesPage";
 import ChiefDesk from "../pages/work/ChiefDesk";
@@ -477,4 +477,33 @@ it("a filed paper is text; the boxes open by «Змінити» and close once s
   await userEvent.type(volume, "2{Enter}");
   expect(fill).toHaveBeenCalledWith(7, 2, "4-6", "in_case");
   await waitFor(() => expect(screen.queryByLabelText("Том, № 77")).toBeNull());
+});
+
+it("a співробітник picked closes the list: it would cover the deadline, and a click there would replace him", async () => {
+  server([]);
+  app(bondar);
+  const box = await screen.findByRole("combobox", { name: "Кому розписати" });
+  await userEvent.click(box);
+  await userEvent.click(await screen.findByRole("option", { name: /Коваль/ }));
+  expect(screen.queryByRole("option", { name: /Ткач/ })).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Прибрати Коваль Д." }));
+  await userEvent.click(box);
+  await userEvent.click(await screen.findByRole("option", { name: /Мельник/ }));
+  expect(screen.queryByRole("option", { name: /Коваль/ })).toBeNull(); // начальники: the list stays for one more
+});
+
+it("a № already in the journal is said by its field, and nothing typed is lost (rule 17)", async () => {
+  server([]);
+  vi.spyOn(api, "register").mockRejectedValue(new ApiError(409, "№ 1251 уже є в журналі 2026 року: від 28.12.2026"));
+  app(bondar);
+  const number = await screen.findByLabelText(/^Вх\. №/);
+  await userEvent.type(number, "1251");
+  await userEvent.click(screen.getByRole("combobox", { name: "Кому розписати" }));
+  await userEvent.click(await screen.findByRole("option", { name: /Коваль/ }));
+  await userEvent.click(screen.getByRole("button", { name: "Через 3 дн." }));
+  await userEvent.click(screen.getByRole("button", { name: /Зареєструвати/ }));
+  expect(await screen.findByText(/№ 1251 уже є в журналі/)).toBeTruthy();
+  expect(number).toHaveProperty("value", "1251");
+  await userEvent.type(number, "2");
+  expect(screen.queryByText(/уже є в журналі/)).toBeNull();
 });

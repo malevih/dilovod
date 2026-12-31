@@ -148,7 +148,7 @@ def register(
     exactly one співробітник, who is then the executor at once."""
     if actor.role not in _OVERSEERS:
         raise ForbiddenError("Реєструє вхідні суперначальник.")
-    number = _text(number, "№", MAX_NUMBER)
+    number = _text(number, "№", MAX_NUMBER).removeprefix("№").strip()  # the sign is always shown
     if not number:
         raise InputError("Впишіть № документа.")
     if super_deadline < doc_date:

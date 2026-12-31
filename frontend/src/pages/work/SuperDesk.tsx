@@ -1,7 +1,7 @@
 /* Суперначальник's «Робочий стіл»: the new incoming one on the left, the journal on the right
    (redesign.md, rules 2, 5, 9). Enter registers; the date and the резолюція stay for the next. */
 import { useState, type FormEvent } from "react";
-import { api, type Doc, type DocTab, type PersonPick, type User } from "../../api";
+import { api, ApiError, type Doc, type DocTab, type PersonPick, type User } from "../../api";
 import { ListTable, NothingFound } from "../../components/DataTable";
 import { Choice, DocCard, Problem } from "../../components/DocCard";
 import { Over } from "../../components/Over";
@@ -122,6 +122,7 @@ function Register({ people, items, onRegistered }: Lists & { onRegistered: (d: D
   const v = form.values;
   const { busy, error, run } = useAction();
   const { offer } = useUndo();
+  const [taken, setTaken] = useState(""); // the № is already in the journal: said by the field
   const [tried, setTried] = useState(false);
   const from = v.date > todayIso() ? v.date : todayIso(); // the earliest deadline: not past, not before the document
   const lost = (missing: boolean, text: string) => (tried && missing ? text : "");
@@ -133,7 +134,15 @@ function Register({ people, items, onRegistered }: Lists & { onRegistered: (d: D
       return;
     }
     void run(async () => {
-      const doc = await api.register({ number: v.number, doc_date: v.date, resolution_id: v.resolution, super_deadline: v.deadline, addressee_ids: v.to.map((p) => p.id), urgent: v.urgent, summary: v.summary });
+      setTaken("");
+      const doc = await api.register({ number: v.number, doc_date: v.date, resolution_id: v.resolution, super_deadline: v.deadline, addressee_ids: v.to.map((p) => p.id), urgent: v.urgent, summary: v.summary }).catch((err) => {
+        if (!(err instanceof ApiError) || err.status !== 409) throw err;
+        setTaken(err.message);
+        shake(document.querySelector(".register .big")!);
+        document.querySelector<HTMLInputElement>("#r-no")?.select();
+        return null;
+      });
+      if (!doc) return; // everything typed stays
       // the date and the резолюція stay from the last one: a pile of papers is mostly alike
       form.reset({ ...v, number: "", summary: "", to: [], deadline: "", urgent: false });
       setTried(false);
@@ -156,8 +165,8 @@ function Register({ people, items, onRegistered }: Lists & { onRegistered: (d: D
         Новий вхідний
       </h1>
       <div className="fields">
-        <Field label="Вх. №" htmlFor="r-no" required error={lost(!v.number.trim(), "Впишіть номер")}>
-          <TextField id="r-no" value={v.number} onChange={(x) => form.set("number", x)} placeholder="1251" autoFocus clearLabel="Очистити номер" />
+        <Field label="Вх. №" htmlFor="r-no" required error={lost(!v.number.trim(), "Впишіть номер") || taken}>
+          <TextField id="r-no" value={v.number} onChange={(x) => (form.set("number", x), setTaken(""))} placeholder="1251" autoFocus clearLabel="Очистити номер" />
         </Field>
         <DateField label="Дата" required value={v.date} onChange={(x) => form.set("date", x)} missing={lost(!v.date, "Вкажіть дату")} />
       </div>
