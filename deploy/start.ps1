@@ -1075,9 +1075,9 @@ function Set-RelayFirewall {
 
 function Restore-FromBackup($Point, $Progress) {
     <# «Відновити з копії». First a copy of the current state (so this can be undone), then the
-       database, and for a manual copy the documents too; then dilovod starts again. The program
+       database, then the certificate of a full copy; then dilovod starts again. The program
        version stays as it is: a dump from an older version is brought up to date at start.
-       The certificate comes back with a full copy; .env is not touched. Returns $null or the error text. #>
+       .env is not touched. Returns $null or the error text. #>
     Write-SetupLog "Відновлення з копії: $($Point.Path)"
     Step-Progress $Progress 0 'Щоб це можна було скасувати.'
     $safety = Save-Copy $Progress.Detail -NoPrune
@@ -1093,7 +1093,7 @@ function Restore-FromBackup($Point, $Progress) {
     Step-Progress $Progress 2 'До 2 хвилин.'
     $startErr = Start-Dilovod  # also after a failure: dilovod must not stay stopped
     Remove-OldBackups 'copy' $KeepCopies
-    if ($err) { return "$err`n`ndilovod запущено знову. Копія стану перед відновленням: $($safety.Path)" }
+    if ($err) { return "$err`n`nДіловод запущено знову. Копія стану перед відновленням: $($safety.Path)" }
     if ($startErr) { return $startErr }
     Write-SetupLog "Відновлено з копії: $($Point.Path)"
     return $null

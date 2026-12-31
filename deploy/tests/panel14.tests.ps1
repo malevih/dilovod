@@ -49,7 +49,7 @@ $dumps = @((B 'before-1.3.1-to-1.3.2_2026-11-06_12-00-00.dump'), (B 'before-1.2.
 $points = @(Get-RestorePoints $copies $dumps)
 Check 'four points' ($points.Count -eq 4)
 Check 'newest first across kinds' ((($points | ForEach-Object Stamp) -join ',') -eq '2026-11-06_17-30-00,2026-11-06_12-00-00,2026-11-05_09-04-07,2026-11-01_09-00-00')
-Check 'a manual copy brings database and documents' ($points[0].Kind -eq 'copy' -and $points[0].Label -match 'база і документи' -and $points[0].Label -like '06.11.2026, 17:30*')
+Check 'a manual copy brings database and certificate' ($points[0].Kind -eq 'copy' -and $points[0].Label -match 'база і сертифікат' -and $points[0].Label -like '06.11.2026, 17:30*')
 Check 'a dump says which update and «лише база»' ($points[1].Kind -eq 'dump' -and $points[1].Label -match '1\.3\.1 → 1\.3\.2' -and $points[1].Label -match 'лише база')
 Check 'a name without a time is not offered' (@(Get-RestorePoints @((B 'copy-broken')) @()).Count -eq 0)
 Check 'nothing at all: an empty list' (@(Get-RestorePoints @() @()).Count -eq 0)
