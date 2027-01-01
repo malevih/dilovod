@@ -6,7 +6,7 @@ No Windows and no Docker: only the named functions are loaded from start.ps1.
 $ErrorActionPreference = 'Stop'; Set-StrictMode -Version 2
 $script = Join-Path $PSScriptRoot '../start.ps1'
 $ast = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $script), [ref]$null, [ref]$null)
-$wanted = 'Get-BackupStamp', 'Get-Backups', 'ConvertFrom-BackupStamp', 'Get-StatusDir', 'ConvertTo-StatusTime', 'Get-StatusData', 'Write-Status', 'Get-StatusTaskArgs'
+$wanted = 'Get-BackupStamp', 'Get-Backups', 'ConvertFrom-BackupStamp', 'Get-StatusDir', 'ConvertTo-StatusTime', 'Get-StatusData', 'Write-Status', 'Get-Launch', 'Test-TaskRuns'
 foreach ($fn in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $false)) {
     if ($wanted -contains $fn.Name) { . ([scriptblock]::Create($fn.Extent.Text)) }
 }
@@ -45,7 +45,14 @@ try {
     Check 'status.json is one object the API reads' ($read.backups -eq 3 -and $read.disk -eq $data.disk)
     Check 'no temporary file left' (-not (Test-Path -LiteralPath "$file.tmp"))
     Check 'nothing went to the log' ($logged.Count -eq 0)
-    Check 'the task runs this folder hidden with -Status' ((Get-StatusTaskArgs 'C:\dilovod\program\') -eq '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "C:\dilovod\program\start.ps1" -Status')
+    # what the tasks, the shortcut and the update run
+    $bare = Get-Launch $base '-Status'
+    Check 'without dilovod.exe: powershell, hidden' ($bare.Exe -eq 'powershell.exe' -and $bare.Arguments -eq "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$base\start.ps1`" -Status")
+    Set-Content -LiteralPath (Join-Path $base 'dilovod.exe') 'x'
+    $run = Get-Launch ($base + [char]92) '-Status'
+    Check 'with it: dilovod.exe, no console' ($run.Exe -eq (Join-Path $base 'dilovod.exe') -and $run.Arguments -eq '-Status')
+    $task = [pscustomobject]@{ Actions = @([pscustomobject]@{ Execute = $bare.Exe; Arguments = $bare.Arguments }) }
+    Check 'the task of an older version is replaced' (-not (Test-TaskRuns $task $run) -and (Test-TaskRuns $task $bare) -and -not (Test-TaskRuns $null $run))
 } finally {
     Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction SilentlyContinue
 }

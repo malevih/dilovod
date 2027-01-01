@@ -22,7 +22,7 @@ postgres="postgres:17-alpine"
 
 echo "dilovod $version -> $out"
 rm -rf "$out" "$out.zip"
-mkdir -p "$out/images" "$out/installers"
+mkdir -p "$out/images" "$out/installers" "$out/relay"
 
 docker buildx build --platform linux/amd64 --load -t "dilovod-api:$version" backend
 docker buildx build --platform linux/amd64 --load -t "dilovod-web:$version" frontend
@@ -31,7 +31,10 @@ docker pull --platform linux/amd64 "$postgres"
 # 1.6.3 (ADR-0035): the relay that keeps the visitor's address, a Windows program without
 # a console window. Go builds it for Windows from any machine.
 (cd relay && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath \
-  -ldflags "-s -w -H windowsgui -X main.version=$version" -o "../$out/dilovod-relay.exe" .)
+  -ldflags "-s -w -H windowsgui -X main.version=$version" -o "../$out/relay/dilovod-relay.exe" .)
+# 0.9.5: dilovod.exe, what a person double-clicks: opens start.ps1 without a console window
+(cd relay && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath \
+  -ldflags "-s -w -H windowsgui" -o "../$out/dilovod.exe" ./panel)
 
 docker save -o "$out/images/dilovod-api.tar" "dilovod-api:$version"
 docker save -o "$out/images/dilovod-web.tar" "dilovod-web:$version"
@@ -50,4 +53,4 @@ if command -v sha256sum >/dev/null; then sum=(sha256sum); else sum=(shasum -a 25
 (cd "$out" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 "${sum[@]}" > SHA256SUMS)
 (cd dist && zip -qr "dilovod-$version.zip" "dilovod-$version")
 du -sh "$out" "$out.zip"
-echo "Done. On the server: unpack anywhere, run start.cmd: it moves itself into <data>\\program (docs/paths.md)."
+echo "Done. On the server: unpack anywhere, run dilovod.exe: it moves itself into <data>\\program (docs/paths.md)."

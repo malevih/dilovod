@@ -3,7 +3,7 @@ name: Installer on Windows
 
 on:
   pull_request:
-    paths: ["deploy/start.ps1", "deploy/tests/shortcuts.windows.ps1"]
+    paths: ["deploy/start.ps1", "deploy/tests/*.windows.ps1", "relay/panel/**"]
 
 permissions:
   contents: read
@@ -17,3 +17,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - shell: powershell
         run: ./deploy/tests/shortcuts.windows.ps1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
+        with:
+          go-version-file: relay/go.mod
+          cache: false
+      - name: dilovod.exe opens the panel, without a console
+        shell: powershell
+        run: |
+          Push-Location relay; go build -trimpath -ldflags "-s -w -H windowsgui" -o ../dilovod.exe ./panel; Pop-Location
+          ./deploy/tests/launcher.windows.ps1 ./dilovod.exe

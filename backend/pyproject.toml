@@ -1,6 +1,6 @@
 [project]
 name = "dilovod"
-version = "0.9.4"
+version = "0.9.5"
 description = "Облік вхідних і підготовлених документів: розпис, строки, виконання, справи"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"

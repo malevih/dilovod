@@ -2,7 +2,7 @@
 <#
 dilovod on the server: the setup wizard on the first run, the control panel afterwards.
 
-Windows PowerShell 5.1 + WinForms, nothing to install. Started by start.cmd (docs/paths.md).
+Windows PowerShell 5.1 + WinForms, nothing to install. Started by dilovod.exe, or by start.cmd (docs/paths.md).
 Two folders (1.2.2): the VERSION folder (this one, replaced whole on every update) and the
 DATA folder (kept across versions, D:\dilovod-data by default, chosen in the wizard):
   version folder: compose.yaml, images\ (docker save files + version.txt), installers\, start.*
@@ -861,9 +861,20 @@ function Invoke-DailyCopy {
     Write-SetupLog 'Зроблено щоденну копію.'
 }
 
-function Get-DailyTaskArgs([string]$Folder) {
-    <# What the task runs: start.ps1 of this version folder, hidden #>
-    return "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$($Folder.TrimEnd([char]92))\start.ps1`" -DailyCopy"
+function Get-Launch([string]$Folder, [string]$More) {
+    <# How to start start.ps1 of a program folder: dilovod.exe, no console at all (0.9.5). Without it (an
+       antivirus took it away) powershell.exe, whose console flashes for a moment even when «Hidden» #>
+    $dir = $Folder.TrimEnd([char]92)
+    $exe = Join-Path $dir 'dilovod.exe'
+    if (Test-Path -LiteralPath $exe) { return @{ Exe = $exe; Arguments = $More } }
+    return @{ Exe = 'powershell.exe'; Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$dir\start.ps1`" $More" }
+}
+
+function Test-TaskRuns($Task, $Run) {
+    <# The task already runs exactly this #>
+    if (-not $Task) { return $false }
+    $now = @($Task.Actions)[0]
+    return ($now.Execute -eq $Run.Exe -and $now.Arguments -eq $Run.Arguments)
 }
 
 function Sync-DailyTask {
@@ -876,9 +887,9 @@ function Sync-DailyTask {
             if ($task) { Unregister-ScheduledTask -TaskName $DailyTaskName -Confirm:$false; Write-SetupLog 'Щоденну копію вимкнено.' }
             return $null
         }
-        $taskArgs = Get-DailyTaskArgs $Root
-        if ($task -and @($task.Actions)[0].Arguments -eq $taskArgs) { return $null }
-        $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $taskArgs -WorkingDirectory $Root
+        $run = Get-Launch $Root '-DailyCopy'
+        if (Test-TaskRuns $task $run) { return $null }
+        $action = New-ScheduledTaskAction -Execute $run.Exe -Argument $run.Arguments -WorkingDirectory $Root
         $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday, Tuesday, Wednesday, Thursday, Friday -At $DailyAt
         $set = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 2)
         $who = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
@@ -947,17 +958,13 @@ function Write-Status {
     } catch { Write-SetupLog "Не вдалося записати status.json: $_" }
 }
 
-function Get-StatusTaskArgs([string]$Folder) {
-    return "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$($Folder.TrimEnd([char]92))\start.ps1`" -Status"
-}
-
 function Sync-StatusTask {
     <# Like the daily copy: each panel start points the task at this version folder. Returns $null or the error text. #>
     try {
         $task = Get-ScheduledTask -TaskName $StatusTaskName -ErrorAction SilentlyContinue
-        $taskArgs = Get-StatusTaskArgs $Root
-        if ($task -and @($task.Actions)[0].Arguments -eq $taskArgs) { return $null }
-        $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $taskArgs -WorkingDirectory $Root
+        $run = Get-Launch $Root '-Status'
+        if (Test-TaskRuns $task $run) { return $null }
+        $action = New-ScheduledTaskAction -Execute $run.Exe -Argument $run.Arguments -WorkingDirectory $Root
         $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes $StatusEvery)
         $set = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
         $who = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
@@ -1009,7 +1016,7 @@ function Sync-Relay {
     <# The relay of this program folder in <data>\relay, its task, running. Called after every start
        of dilovod and when the panel opens. Returns $null or the error text; every change is logged. #>
     try {
-        $src = Join-Path $Root $RelayExeName
+        $src = Join-Path (Join-Path $Root 'relay') $RelayExeName  # in a subfolder: people opened it instead of dilovod.exe
         $exe = Get-RelayExe
         if (Test-Path -LiteralPath $src) {
             if (-not (Test-Path -LiteralPath $exe) -or (Get-FileHash -LiteralPath $src).Hash -ne (Get-FileHash -LiteralPath $exe).Hash) {
@@ -1019,7 +1026,7 @@ function Sync-Relay {
                 Write-SetupLog "Перехідник адрес оновлено: $exe"
             }
         } elseif (-not (Test-Path -LiteralPath $exe)) {
-            return "У папці програми немає $RelayExeName, тому Діловод відкривається лише на цьому сервері. Розпакуйте архів версії ще раз і запустіть start.cmd."
+            return "У папці програми немає $RelayExeName, тому Діловод відкривається лише на цьому сервері. Розпакуйте архів версії ще раз і запустіть dilovod.exe."
         }
         $relayArgs = Get-RelayArgs (Read-Settings) (Join-Path $DataDir 'logs\relay.log')
         $task = Get-ScheduledTask -TaskName $RelayTaskName -ErrorAction SilentlyContinue
@@ -1236,10 +1243,12 @@ function Get-OurShortcuts([string]$Folder, [switch]$OldOnly) {
 
 function New-Shortcuts([string]$Folder, $Settings) {
     <# The site and the panel, both with the icon; the old ones go only when these are there #>
+    $panel = Join-Path $Root 'dilovod.exe'; $style = 1
+    if (-not (Test-Path -LiteralPath $panel)) { $panel = Join-Path $Root 'start.cmd'; $style = 7 }  # 7, minimized: the cmd window does not flash
     $shell = New-Object -ComObject WScript.Shell
     foreach ($one in @(
             @{ Name = $SiteShortcut; Target = (Join-Path $env:WINDIR 'explorer.exe'); Arguments = "`"$(Get-PublicUrl $Settings)`""; Style = 1 },
-            @{ Name = $PanelShortcut; Target = (Join-Path $Root 'start.cmd'); Arguments = ''; Style = 7 })) {  # 7, minimized: the cmd window does not flash
+            @{ Name = $PanelShortcut; Target = $panel; Arguments = ''; Style = $style })) {
         # saved under a Latin name first: on a Windows without the Cyrillic code page Save() refuses this one
         $latin = Join-Path $Folder 'dilovod-new.lnk'
         $lnk = $shell.CreateShortcut($latin)
@@ -1341,7 +1350,7 @@ function Show-Wizard {
             $installer = Get-ChildItem -Path $InstallersDir -Filter 'Docker Desktop Installer*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
             if (-not $installer) { Show-Message 'У папці installers немає «Docker Desktop Installer.exe».' 'Warning'; return }
             Start-Process -FilePath $installer.FullName -ArgumentList 'install', '--accept-license' -Verb RunAs -Wait
-            Show-Message 'Після встановлення Docker Desktop може попросити перезавантажити комп''ютер. Потім запустіть start.cmd ще раз.'
+            Show-Message 'Після встановлення Docker Desktop може попросити перезавантажити комп''ютер. Потім запустіть dilovod.exe ще раз.'
             & $checkDocker
         }
     })
@@ -1595,7 +1604,7 @@ function Show-Wizard {
 function Show-Panel {
     $settings = Read-Settings
     $installed = $settings['DILOVOD_VERSION']
-    # start.cmd itself cannot have an icon: the folder always has both; older ones or an old address are renewed
+    # the folder always has both; older ones or an old address are renewed
     Update-Shortcuts $settings @($Root) (Get-Desktops)
     $form = New-Object System.Windows.Forms.Form
     $form.Text = 'Діловод — панель керування'
@@ -1794,7 +1803,7 @@ function Show-Panel {
     $package = Get-PackageVersion
     $versionText = "Встановлено: Діловод $installed."
     if (Test-NewerVersion $package $installed) { $versionText += " У цій папці версії — нова $package." }
-    elseif ($package -and $package -ne $installed) { $versionText += " У папці програми — старіша ${package}: розпакуйте нову версію і запустіть її start.cmd." }
+    elseif ($package -and $package -ne $installed) { $versionText += " У папці програми — старіша ${package}: розпакуйте нову версію і запустіть її dilovod.exe." }
     else { $versionText += ' Нової версії в цій папці немає.' }
     $verLabel = New-Label $versionText 16 48 750 44
     $updateButton = New-Button 'Оновити до нової версії' 16 96 220 -Primary
@@ -1831,7 +1840,7 @@ function Show-Panel {
             $script:NextScreen = 'panel'; $form.Close()
         }
     })
-    $tUpdate.Controls.Add((New-Label "Як оновлювати: розпакуйте нову версію будь-де і запустіть у ній start.cmd — Діловод сам перенесе її в $(Get-AppDir) і відкриє панель; натисніть «Оновити до нової версії». Розпакована папка потім видаляється сама. Перед оновленням Діловод збереже копію бази: «Відкотити оновлення» поверне попередню версію з цією базою." 16 140 750 44 $Font $Muted))
+    $tUpdate.Controls.Add((New-Label "Як оновлювати: розпакуйте нову версію будь-де і запустіть у ній dilovod.exe — Діловод сам перенесе її в $(Get-AppDir) і відкриє панель; натисніть «Оновити до нової версії». Розпакована папка потім видаляється сама. Перед оновленням Діловод збереже копію бази: «Відкотити оновлення» поверне попередню версію з цією базою." 16 140 750 44 $Font $Muted))
     $tUpdate.Controls.Add((New-Label 'Образи в Docker' 16 206 600 24 $FontBold))
     $reloadButton = New-Button 'Перезавантажити образи' 16 238 230
     $cleanButton = New-Button 'Прибрати старі версії' 256 238 230
@@ -2109,12 +2118,12 @@ function Show-PanelLoop {
 }
 
 # --- One program folder (1.4.2, ADR-0030) ---------------------------------------------------------
-# dilovod runs from <data>\program, whatever folder a new version was unpacked to. start.cmd in a
+# dilovod runs from <data>\program, whatever folder a new version was unpacked to. dilovod.exe in a
 # package folder copies the package there and opens the panel from there; the package folder and
 # older version folders are then removed by the panel itself (Дмитрий 11.11). Rollback needs no
 # folder: the previous images stay in Docker.
 
-$ProgramFiles = @('start.cmd', 'start.ps1', 'compose.yaml', 'dilovod-app.ico', 'dilovod-relay.exe')  # plus images\ (installers\ are not kept); the relay since 1.6.3
+$ProgramFiles = @('dilovod.exe', 'start.cmd', 'start.ps1', 'compose.yaml', 'dilovod-app.ico', 'relay/dilovod-relay.exe')  # plus images\ (installers\ are not kept); the relay since 1.6.3
 
 function Get-AppDir {
     <# <data>\program, or $null before a data folder is chosen (the first run of the wizard) #>
@@ -2177,7 +2186,7 @@ function Install-Program([string]$From, [string]$To, $Status) {
     $new = "$To.new"; $old = "$To.old"
     try {
         foreach ($d in @($new, $old)) { if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force } }
-        [void](New-Item -ItemType Directory -Force (Join-Path $new 'images'))
+        [void](New-Item -ItemType Directory -Force (Join-Path $new 'images'), (Join-Path $new 'relay'))
         foreach ($f in $ProgramFiles) {
             $src = Join-Path $From $f
             if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination (Join-Path $new $f) -Force }
@@ -2202,7 +2211,7 @@ function Install-Program([string]$From, [string]$To, $Status) {
         if (-not (Test-Path -LiteralPath $To) -and (Test-Path -LiteralPath $old)) { Rename-Item -LiteralPath $old -NewName (Split-Path -Leaf $To) -ErrorAction SilentlyContinue }
         Remove-Item -LiteralPath $new -Recurse -Force -ErrorAction SilentlyContinue
         Write-SetupLog "Не вдалося встановити програму в ${To}: $_"
-        return "Не вдалося перенести Діловод у $To.`n`nЯкщо відкрита панель Діловода з цієї папки — закрийте її і запустіть start.cmd знову.`n`n$_"
+        return "Не вдалося перенести Діловод у $To.`n`nЯкщо відкрита панель Діловода з цієї папки — закрийте її і запустіть dilovod.exe знову.`n`n$_"
     }
 }
 
@@ -2225,8 +2234,8 @@ function Enter-Program {
         Close-Progress $pr (-not $err)
         if ($err) { Show-Error $err 'Програму не перенесено'; Show-PanelLoop; return }
     }
-    $launch = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $app 'start.ps1')`" -CleanupFrom `"$Root`""
-    Start-Process powershell.exe -ArgumentList $launch -WorkingDirectory $app
+    $run = Get-Launch $app "-CleanupFrom `"$Root`""
+    Start-Process $run.Exe -ArgumentList $run.Arguments -WorkingDirectory $app
 }
 
 function Remove-OldFolders([string[]]$Known) {
@@ -2254,7 +2263,7 @@ function Remove-OldFolders([string[]]$Known) {
 
 # Files copied from a zip downloaded or carried on a stick are marked «from another computer»
 # (Zone.Identifier), and Windows asks «Невідомий видавець» every time. Remove that mark from
-# dilovod's own folder only, once the person has already chosen to run start.cmd.
+# dilovod's own folder only, once the person has already chosen to run dilovod.exe.
 try { Get-ChildItem -Path $Root -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue } catch { }
 
 function Get-OtherFolder {
@@ -2280,7 +2289,7 @@ $chosen = Get-ChosenDataDir
 if ($chosen -and -not (Test-Path $chosen)) {
     # never recreated silently: an empty new folder would mean a new database password
     Write-SetupLog "Папку даних не знайдено: $chosen"
-    $text = "Папку даних не знайдено:`n$chosen`n`nТам налаштування Діловода (.env). Якщо диск від'єднано або перейменовано — поверніть його і запустіть start.cmd ще раз.`n`n«Так» — вибрати іншу папку в майстрі: налаштування доведеться задати заново, база і документи в Docker збережуться.`n«Ні» — вийти."
+    $text = "Папку даних не знайдено:`n$chosen`n`nТам налаштування Діловода (.env). Якщо диск від'єднано або перейменовано — поверніть його і запустіть dilovod.exe ще раз.`n`n«Так» — вибрати іншу папку в майстрі: налаштування доведеться задати заново, база і документи в Docker збережуться.`n«Ні» — вийти."
     if ([System.Windows.Forms.MessageBox]::Show($text, 'Діловод', 'YesNo', 'Warning') -ne 'Yes') { exit }
     Remove-Item -LiteralPath $DataPointer -Force -ErrorAction SilentlyContinue
     Set-DataDir $Root
